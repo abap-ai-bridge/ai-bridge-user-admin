@@ -5,6 +5,7 @@
   "scripts": {
     "lint": "abaplint",
     "unit": "node test/offstack/run.mjs",
+    "live": "node ../ai-bridge-mcp/test/run-http.mjs test/user-admin.http",
     "test": "npm run lint && npm run unit"
   },
   "devDependencies": {

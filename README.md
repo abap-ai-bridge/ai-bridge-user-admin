@@ -40,3 +40,8 @@ The address is `https://<host>:<port>/sap/bc/http/sap/zaib_mcp/user_admin`. Requ
 ## Checks
 
 `npm ci`, then `npm test`. `AIB_BASE=<folder>` uses a local copy of the tool base.
+
+`npm run live` checks a running system with `test/user-admin.http` and `test/.env`. It needs a copy of [ai-bridge-mcp](https://github.com/abap-ai-bridge/ai-bridge-mcp) in the folder next to this one.
+
+- `npm run live` only reads the list of tools.
+- `npm run live -- --write` also creates role `ZAIB_GEN_DELETE_ME` and user `ZAIB_DELME`, checks the limits and deletes both again. If one of them exists before, the run does not touch it. Wait a minute between two runs, the access point allows 10 calls per minute.
