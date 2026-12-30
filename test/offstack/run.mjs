@@ -31,7 +31,7 @@ writeFileSync(join(build, "abap_transpile.json"), JSON.stringify({
   output_folder: "output",
   libs: [{ url: "https://github.com/open-abap/open-abap-core", ref: OPEN_ABAP_CORE },
     // CDS, DCL and authorization objects cannot be transpiled
-    { ...base, files: "/src/**/*.*", exclude_filter: ["zaib_base_demo", "\\.(suso|auth)\\.xml$", "testclasses"] }],
+    { ...base, files: "/src/**/*.*", exclude_filter: ["zaib_base_(demo|admin)", "\\.(suso|auth)\\.xml$", "testclasses"] }],
   write_unit_tests: true,
   options: {
     addFilenames: true,
