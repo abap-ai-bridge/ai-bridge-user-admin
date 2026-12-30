@@ -19,6 +19,17 @@ CLASS zcl_aib_user_admin_sap DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS delete_new_role
       IMPORTING name          TYPE zif_aib_user_admin_api=>ty_role-name
       RETURNING VALUE(result) TYPE abap_bool.
+    METHODS assign_roles
+      IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
+      RAISING   zcx_aib_tool.
+    "! Reads back what the SAP function has saved: every role and its profile
+    METHODS check_assignment
+      IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
+      RAISING   zcx_aib_tool.
+    "! Only for the user that the same call has just created
+    METHODS delete_new_user
+      IMPORTING name          TYPE zif_aib_user_admin_api=>ty_user-name
+      RETURNING VALUE(result) TYPE abap_bool.
     METHODS raise_role_errors
       IMPORTING messages TYPE REF TO if_spcg_msg_buffer
       RAISING   zcx_aib_tool.
@@ -67,7 +78,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
     TRY.
         add_authorizations( role ).
         generate_profile( role ).
-      CATCH zcx_aib_tool cx_pfcg_role INTO DATA(error).
+      CATCH zcx_aib_tool cx_pfcg_role cx_sy_dyn_call_error INTO DATA(error).
         DATA(reason) = error->get_text( ).
         IF delete_new_role( role-name ) = abap_false.
           reason = |{ reason } The incomplete role { role-name } remains, delete it in PFCG.|.
@@ -179,10 +190,8 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
 
   METHOD zif_aib_user_admin_api~create_user.
     DATA return TYPE bapirettab.
-    DATA assignments TYPE STANDARD TABLE OF bapiagr WITH EMPTY KEY.
-    DATA(today) = sy-datum.
     " CODVN X: password deactivated. No logon until an administrator sets one.
-    DATA(logon) = VALUE bapilogond( gltgv = today gltgb = user-valid_to ustyp = user-type codvn = 'X' ).
+    DATA(logon) = VALUE bapilogond( gltgv = sy-datum gltgb = user-valid_to ustyp = user-type codvn = 'X' ).
     CALL FUNCTION 'BAPI_USER_CREATE1'
       EXPORTING
         username  = CONV bapibname-bapibname( user-name )
@@ -196,9 +205,26 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
       RAISE EXCEPTION NEW zcx_aib_tool( message = `User not created, the SAP function gave no reason.` ).
     ENDIF.
 
-    assignments = VALUE #( FOR name IN user-roles
-                           ( agr_name = name from_dat = today to_dat = user-valid_to ) ).
-    CLEAR return.
+    " The user is committed now. Whatever fails below must not leave a user without roles behind.
+    TRY.
+        assign_roles( user ).
+        check_assignment( user ).
+      CATCH cx_root INTO DATA(error).
+        DATA(reason) = error->get_text( ).
+        IF delete_new_user( user-name ) = abap_false.
+          reason = |{ reason } The user { user-name } remains without all roles, delete it in SU01.|.
+        ENDIF.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |User not created: { reason }| previous = error ).
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD assign_roles.
+    DATA return TYPE bapirettab.
+    " Exactly this type: the function passes the table on to a FORM and any other table key ends in an exception
+    DATA assignments TYPE suid_tt_bapiagr.
+    LOOP AT user-roles INTO DATA(name).
+      APPEND VALUE #( agr_name = name from_dat = sy-datum to_dat = user-valid_to ) TO assignments.
+    ENDLOOP.
     CALL FUNCTION 'BAPI_USER_ACTGROUPS_ASSIGN'
       EXPORTING
         username       = CONV bapibname-bapibname( user-name )
@@ -209,7 +235,38 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
     LOOP AT return ASSIGNING FIELD-SYMBOL(<message>) WHERE type = 'W'.
       <message>-type = 'E'.
     ENDLOOP.
-    raise_errors( messages = return prefix = `User created, but not all roles are assigned: ` ).
+    raise_errors( messages = return prefix = `roles not assigned: ` ).
+  ENDMETHOD.
+
+  METHOD check_assignment.
+    DATA role_name TYPE agr_users-agr_name.
+    DATA user_name TYPE agr_users-uname.
+    user_name = user-name.
+    LOOP AT user-roles INTO DATA(name).
+      role_name = name.
+      SELECT SINGLE @abap_true FROM agr_users
+        WHERE agr_name = @role_name AND uname = @user_name INTO @DATA(assigned).
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |role { name } not assigned, the SAP function gave no reason.| ).
+      ENDIF.
+      " The function assigns the profiles too, unless the customizing AUTO_USERCOMPARE switches that off
+      SELECT SINGLE @abap_true FROM agr_1016 AS role
+        INNER JOIN ust04 AS assignment ON assignment~profile = role~profile
+        WHERE role~agr_name = @role_name AND assignment~bname = @user_name INTO @assigned.
+      IF sy-subrc <> 0.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |the profile of role { name } is missing in the user.| ).
+      ENDIF.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD delete_new_user.
+    DATA return TYPE bapirettab.
+    CALL FUNCTION 'BAPI_USER_DELETE'
+      EXPORTING
+        username = CONV bapibname-bapibname( name )
+      TABLES
+        return   = return. " the check below decides
+    result = xsdbool( zif_aib_user_admin_api~user_exists( |{ name }| ) = abap_false ).
   ENDMETHOD.
 
   METHOD raise_role_errors.
