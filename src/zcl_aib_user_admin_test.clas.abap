@@ -8,6 +8,8 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     DATA users TYPE zif_aib_user_admin_api=>tt_role_name.
     DATA new_role TYPE zif_aib_user_admin_api=>ty_role.
     DATA new_user TYPE zif_aib_user_admin_api=>ty_user.
+    DATA role_users TYPE zif_aib_user_admin_api=>tt_role_name.
+    DATA deleted TYPE string.
     METHODS setup.
     "! Same order as in the call chain: input schema first, then the tool
     METHODS run
@@ -37,6 +39,13 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     METHODS validity_is_limited FOR TESTING.
     METHODS no_password_input FOR TESTING.
     METHODS never_in_production FOR TESTING.
+    METHODS deletes_one_user FOR TESTING.
+    METHODS deletes_one_role FOR TESTING.
+    METHODS delete_needs_exact_name FOR TESTING.
+    METHODS keeps_own_user FOR TESTING.
+    METHODS keeps_role_with_users FOR TESTING.
+    METHODS no_delete_in_production FOR TESTING.
+    METHODS delete_is_own_activity FOR TESTING RAISING cx_static_check.
 ENDCLASS.
 CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   METHOD zif_aib_user_admin_api~is_productive.
@@ -61,6 +70,16 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   ENDMETHOD.
   METHOD zif_aib_user_admin_api~create_user.
     new_user = user.
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~get_role_users.
+    result = role_users.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~delete_role.
+    deleted = deleted && |role { name };|.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~delete_user.
+    deleted = deleted && |user { name };|.
   ENDMETHOD.
 
   METHOD setup.
@@ -187,5 +206,65 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"]}` ).
     cl_abap_unit_assert=>assert_true( xsdbool( answer CP `ERROR *productive*` ) ).
     cl_abap_unit_assert=>assert_initial( new_user ).
+  ENDMETHOD.
+
+  METHOD deletes_one_user.
+    cl_abap_unit_assert=>assert_equals(
+      act = run( tool = NEW zcl_aib_user_admin_del_user( me ) args = `{"name":"ZAIB_OLD"}` )
+      exp = `{"user":"ZAIB_OLD","deleted":true}` ).
+    cl_abap_unit_assert=>assert_equals( act = deleted exp = `user ZAIB_OLD;` ).
+  ENDMETHOD.
+  METHOD deletes_one_role.
+    cl_abap_unit_assert=>assert_equals(
+      act = run( tool = NEW zcl_aib_user_admin_del_role( me ) args = `{"name":"ZAIB_GEN_OLD"}` )
+      exp = `{"role":"ZAIB_GEN_OLD","deleted":true}` ).
+    cl_abap_unit_assert=>assert_equals( act = deleted exp = `role ZAIB_GEN_OLD;` ).
+  ENDMETHOD.
+  METHOD delete_needs_exact_name.
+    " Existing objects outside of the prefix, so only the rule can stop the call
+    APPEND `ZOTHER` TO users.
+    APPEND `DDIC` TO users.
+    LOOP AT VALUE string_table( ( `{}` ) ( `{"name":""}` ) ( `{"name":"ZAIB_"}` ) ( `{"name":"ZAIB_*"}` )
+                                ( `{"name":"ZAIB_NONE"}` ) ( `{"name":"ZOTHER"}` ) ( `{"name":"DDIC"}` )
+                                ( `{"name":"zaib_old"}` ) ( `{"name":["ZAIB_OLD"]}` ) ) INTO DATA(args).
+      DATA(answer) = run( tool = NEW zcl_aib_user_admin_del_user( me ) args = args ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = args ).
+    ENDLOOP.
+    LOOP AT VALUE string_table( ( `{}` ) ( `{"name":""}` ) ( `{"name":"ZAIB_GEN_"}` ) ( `{"name":"ZAIB_GEN_*"}` )
+                                ( `{"name":"ZAIB_GEN_NONE"}` ) ( `{"name":"SAP_ALL_ROLE"}` ) ) INTO args.
+      answer = run( tool = NEW zcl_aib_user_admin_del_role( me ) args = args ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = args ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( deleted ).
+  ENDMETHOD.
+  METHOD keeps_own_user.
+    TRY.
+        NEW zcl_aib_user_admin_rules( me )->read_user_to_delete( args_json = `{"name":"ZAIB_OLD"}` caller = `ZAIB_OLD` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `You cannot delete your own user.` ).
+    ENDTRY.
+  ENDMETHOD.
+  METHOD keeps_role_with_users.
+    role_users = VALUE #( ( `ZAIB_OLD` ) ( `OTHER` ) ).
+    DATA(answer) = run( tool = NEW zcl_aib_user_admin_del_role( me ) args = `{"name":"ZAIB_GEN_OLD"}` ).
+    cl_abap_unit_assert=>assert_equals(
+      act = answer exp = `ERROR Role ZAIB_GEN_OLD still has 2 user(s), first ZAIB_OLD. Nothing deleted.` ).
+    cl_abap_unit_assert=>assert_initial( deleted ).
+  ENDMETHOD.
+  METHOD no_delete_in_production.
+    productive = abap_true.
+    DATA(answer) = run( tool = NEW zcl_aib_user_admin_del_user( me ) args = `{"name":"ZAIB_OLD"}` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( answer CP `ERROR *productive*` ) ).
+    answer = run( tool = NEW zcl_aib_user_admin_del_role( me ) args = `{"name":"ZAIB_GEN_OLD"}` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( answer CP `ERROR *productive*` ) ).
+    cl_abap_unit_assert=>assert_initial( deleted ).
+  ENDMETHOD.
+  METHOD delete_is_own_activity.
+    DATA tool TYPE REF TO zif_aib_tool.
+    tool = NEW zcl_aib_user_admin_del_user( me ).
+    cl_abap_unit_assert=>assert_equals( act = tool->get_definition( )-activity exp = '06' ).
+    tool = NEW zcl_aib_user_admin_del_role( me ).
+    cl_abap_unit_assert=>assert_equals( act = tool->get_definition( )-activity exp = '06' ).
   ENDMETHOD.
 ENDCLASS.

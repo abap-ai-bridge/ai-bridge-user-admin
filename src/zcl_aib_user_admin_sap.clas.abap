@@ -89,13 +89,46 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
 
   METHOD delete_new_role.
     cl_pfcg_role_factory=>cleanup( ). " releases the lock
+    TRY.
+        zif_aib_user_admin_api~delete_role( |{ name }| ).
+        result = abap_true.
+      CATCH zcx_aib_tool.
+        result = abap_false. " the caller reports the first error
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~get_role_users.
+    DATA role_name TYPE agr_users-agr_name.
+    role_name = name.
+    SELECT DISTINCT uname FROM agr_users WHERE agr_name = @role_name ORDER BY uname INTO TABLE @DATA(users).
+    result = VALUE #( FOR user IN users ( |{ user-uname }| ) ).
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~delete_role.
+    DATA messages TYPE sprot_u_tab.
+    DATA errors TYPE bapirettab.
     CALL FUNCTION 'PRGN_ACTIVITY_GROUP_DELETE'
       EXPORTING
         activity_group = CONV agr_name( name )
         show_dialog    = space
+      TABLES
+        messages       = messages
       EXCEPTIONS
-        OTHERS         = 0. " the check below decides
-    result = xsdbool( zif_aib_user_admin_api~role_exists( |{ name }| ) = abap_false ).
+        OTHERS         = 1.
+    IF sy-subrc <> 0 AND sy-msgid IS NOT INITIAL.
+      MESSAGE ID sy-msgid TYPE 'E' NUMBER sy-msgno WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO DATA(text).
+      APPEND VALUE #( type = 'E' message = text ) TO errors.
+    ENDIF.
+    IF zif_aib_user_admin_api~role_exists( name ) = abap_false.
+      RETURN. " whatever is in the messages now is only a warning
+    ENDIF.
+    LOOP AT messages INTO DATA(message) WHERE severity = 'E'.
+      MESSAGE ID message-ag TYPE 'E' NUMBER message-msgnr
+        WITH message-var1 message-var2 message-var3 message-var4 INTO text.
+      APPEND VALUE #( type = 'E' message = text ) TO errors.
+    ENDLOOP.
+    raise_errors( messages = errors prefix = `Role not deleted: ` ).
+    RAISE EXCEPTION NEW zcx_aib_tool( message = `Role not deleted, the SAP function gave no reason.` ).
   ENDMETHOD.
 
   METHOD create_definition.
@@ -260,13 +293,26 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD delete_new_user.
+    TRY.
+        zif_aib_user_admin_api~delete_user( |{ name }| ).
+        result = abap_true.
+      CATCH zcx_aib_tool.
+        result = abap_false. " the caller reports the first error
+    ENDTRY.
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~delete_user.
     DATA return TYPE bapirettab.
     CALL FUNCTION 'BAPI_USER_DELETE'
       EXPORTING
         username = CONV bapibname-bapibname( name )
       TABLES
-        return   = return. " the check below decides
-    result = xsdbool( zif_aib_user_admin_api~user_exists( |{ name }| ) = abap_false ).
+        return   = return.
+    IF zif_aib_user_admin_api~user_exists( name ) = abap_false.
+      RETURN.
+    ENDIF.
+    raise_errors( messages = return prefix = `User not deleted: ` ).
+    RAISE EXCEPTION NEW zcx_aib_tool( message = `User not deleted, the SAP function gave no reason.` ).
   ENDMETHOD.
 
   METHOD raise_role_errors.

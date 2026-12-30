@@ -1,26 +1,31 @@
 # ABAP AI Bridge: User Administration
 
-Tools for creating test users and roles from an AI client. They run on the [tool base](https://github.com/abap-ai-bridge/ai-bridge-base) and are called through the [MCP server](https://github.com/abap-ai-bridge/ai-bridge-mcp).
+Tools for creating and deleting test users and roles from an AI client. They run on the [tool base](https://github.com/abap-ai-bridge/ai-bridge-base) and are called through the [MCP server](https://github.com/abap-ai-bridge/ai-bridge-mcp).
 
 **Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
 
-**Status:** limits and tools are tested with a double. Both tools have created real roles and users on ABAP Platform 2023.
+**Status:** limits and tools are tested with a double. The create tools have made real roles and users on ABAP Platform 2023. The delete tools have not deleted a real one yet.
 
-| Tool | Creates |
+| Tool | What it does |
 | --- | --- |
-| `user_admin_create_role` | a new role `ZAIB_GEN_*` with generated profile |
-| `user_admin_create_user` | a new user `ZAIB_*` with existing roles `ZAIB_GEN_*` |
+| `user_admin_create_role` | creates a role `ZAIB_GEN_*` with generated profile |
+| `user_admin_create_user` | creates a user `ZAIB_*` with existing roles `ZAIB_GEN_*` |
+| `user_admin_delete_user` | deletes one user `ZAIB_*` |
+| `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more |
 
 ## Limits
 
 They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization widens them.
 
-- Existing users and roles are never changed.
+- Existing users and roles are never changed, only deleted.
+- Deleting needs exactly one full name per call, no wildcards. It cannot be undone.
+- Nobody deletes their own user, and a role that still has users stays.
+- The delete tools accept every user `ZAIB_*` and every role `ZAIB_GEN_*`, also one that somebody created by hand.
 - A role gets the start of the HTTP service `ZAIB_MCP` and authorization objects `ZAIB_*`, only with activity 03, only single values, no `*`, and never the toolset `USER_ADMIN`.
 - No password: the user is created without one and cannot log on. An administrator sets it in `SU01`.
 - A user is valid for 30 days, at most 90.
 
-The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activities 01 and 03 and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
+The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activity 03, 01 to create and 06 to delete, and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
 
 The SAP functions for roles and users commit on their own. If a role fails half way, the tool deletes the role it has just created, which needs the authorization to delete roles. If it cannot, the error text says so. The same applies to a user whose roles or profiles are not completely assigned: the tool deletes the user it has just created, which needs the authorization to delete users.
 
@@ -28,7 +33,7 @@ The SAP functions for roles and users commit on their own. If a role fails half 
 
 1. Install the tool base and the MCP server.
 2. Create the package `ZAIB_USER_ADMIN` below `ZAIB` with language version **Standard** and pull this repository with abapGit. `ZCL_AIB_USER_ADMIN_SAP` uses functions that are not released for ABAP Cloud.
-3. Start `ZCL_AIB_USER_ADMIN_SETUP` with F9. It writes the access point `USER_ADMIN` with both tools and creates no user and no role.
+3. Start `ZCL_AIB_USER_ADMIN_SETUP` with F9. It writes the access point `USER_ADMIN` with all tools and touches no user and no role. Start it again after an update that brings new tools.
 
 The address is `https://<host>:<port>/sap/bc/http/sap/zaib_mcp/user_admin`. Requests for the VS Code extension REST Client are in `test/user-admin.http`.
 

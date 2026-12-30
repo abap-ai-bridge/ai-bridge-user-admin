@@ -34,6 +34,16 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
   METHODS user_exists
     IMPORTING name          TYPE string
     RETURNING VALUE(result) TYPE abap_bool.
+  "! Users with this role, also with an expired assignment
+  METHODS get_role_users
+    IMPORTING name          TYPE string
+    RETURNING VALUE(result) TYPE tt_role_name.
+  METHODS delete_role
+    IMPORTING name TYPE string
+    RAISING   zcx_aib_tool.
+  METHODS delete_user
+    IMPORTING name TYPE string
+    RAISING   zcx_aib_tool.
   "! New role with generated profile
   METHODS create_role
     IMPORTING role TYPE ty_role

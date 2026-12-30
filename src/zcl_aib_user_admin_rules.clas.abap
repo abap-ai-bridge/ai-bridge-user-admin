@@ -1,5 +1,6 @@
 "! Limits of the admin tools. They are code on purpose: no configuration and no authorization widens them.
-"! <ul><li>only new users ZAIB_* and new roles ZAIB_GEN_*</li>
+"! <ul><li>only users ZAIB_* and roles ZAIB_GEN_*, existing ones are never changed, only deleted</li>
+"! <li>deleting needs exactly one full name, never the caller and never a role that still has users</li>
 "! <li>only authorization objects ZAIB_*, only activity 03, no wildcards, never the toolset USER_ADMIN</li>
 "! <li>users end after 90 days at the latest</li>
 "! <li>never in a productive client</li></ul>
@@ -23,6 +24,17 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING args_json     TYPE string
                 today         TYPE d
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_user
+      RAISING   zcx_aib_tool.
+    "! Name of the role to delete
+    METHODS read_role_to_delete
+      IMPORTING args_json     TYPE string
+      RETURNING VALUE(result) TYPE string
+      RAISING   zcx_aib_tool.
+    "! Name of the user to delete
+    METHODS read_user_to_delete
+      IMPORTING args_json     TYPE string
+                caller        TYPE string
+      RETURNING VALUE(result) TYPE string
       RAISING   zcx_aib_tool.
   PRIVATE SECTION.
     CONSTANTS name_chars TYPE string VALUE `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_`.
@@ -112,6 +124,32 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
       ENDIF.
       APPEND role-value TO result-roles.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD read_role_to_delete.
+    check_client( ).
+    result = parse( args_json )->child( name = `name` )-value.
+    check_name( name = result prefix = role_prefix max_length = 30 ).
+    IF api->role_exists( result ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { result } does not exist.| ).
+    ENDIF.
+    DATA(users) = api->get_role_users( result ).
+    IF users IS NOT INITIAL.
+      RAISE EXCEPTION NEW zcx_aib_tool(
+        message = |Role { result } still has { lines( users ) } user(s), first { users[ 1 ] }. Nothing deleted.| ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD read_user_to_delete.
+    check_client( ).
+    result = parse( args_json )->child( name = `name` )-value.
+    check_name( name = result prefix = user_prefix max_length = 12 ).
+    IF result = caller.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `You cannot delete your own user.` ).
+    ENDIF.
+    IF api->user_exists( result ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |User { result } does not exist.| ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD parse.

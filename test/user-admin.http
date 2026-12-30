@@ -1,12 +1,13 @@
-# Creates two test users for the demo tool, for the VS Code extension "REST Client" (humao.rest-client).
-# Requests 2 to 5 create real roles and users in the client of AIB_URL. Send them one by one.
+# Creates two test users for the demo tool and deletes a third one, for the VS Code extension "REST Client" (humao.rest-client).
+# Requests 2 to 5, 8 and 9 create real roles and users in the client of AIB_URL, 13 and 14 delete the ones from 8 and 9.
+# Send them one by one.
 # Copy .env.example to .env in this folder and fill it. Git ignores .env.
 # The extension does not check the server certificate. Use it only for test systems.
 
 @url = {{$dotenv AIB_URL}}
 @version = 2026-07-28
 
-### 1. Tools of this user: expects both user_admin tools
+### 1. Tools of this user: expects the four user_admin tools
 # @no-cookie-jar
 POST {{url}}
 Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
@@ -277,6 +278,220 @@ Mcp-Name: user_admin_create_user
       "roles": [
         "ZAIB_GEN_NO_TOOL"
       ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 8. Role that is deleted again in 14
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_DELETE_ME",
+      "description": "AI Bridge test: to delete"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 9. User that is deleted again in 13
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_user",
+    "arguments": {
+      "name": "ZAIB_DELME",
+      "lastName": "Delete me",
+      "roles": [
+        "ZAIB_GEN_DELETE_ME"
+      ],
+      "userType": "system"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 10. Must fail: the role still has user ZAIB_DELME
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_delete_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 10,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_delete_role",
+    "arguments": {
+      "name": "ZAIB_GEN_DELETE_ME"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 11. Must fail: no wildcards
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_delete_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 11,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_delete_user",
+    "arguments": {
+      "name": "ZAIB_*"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 12. Must fail: a name is mandatory
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_delete_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 12,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_delete_user",
+    "arguments": {},
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 13. Deletes user ZAIB_DELME
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_delete_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 13,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_delete_user",
+    "arguments": {
+      "name": "ZAIB_DELME"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 14. Deletes role ZAIB_GEN_DELETE_ME, works only after 13
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_delete_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 14,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_delete_role",
+    "arguments": {
+      "name": "ZAIB_GEN_DELETE_ME"
     },
     "_meta": {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",
