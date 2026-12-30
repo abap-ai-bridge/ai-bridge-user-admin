@@ -13,6 +13,8 @@ Tools for creating and deleting test users and roles from an AI client. They run
 | `user_admin_delete_user` | deletes one user `ZAIB_*` |
 | `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more |
 
+All four are local classes in `ZCL_AIB_USER_ADMIN_TOOLS`, see [Tools with their own code](https://github.com/abap-ai-bridge/ai-bridge-base#tools-with-their-own-code).
+
 ## Limits
 
 They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization widens them.
@@ -34,6 +36,8 @@ The SAP functions for roles and users commit on their own. If a role fails half 
 1. Install the tool base and the MCP server.
 2. Create the package `ZAIB_USER_ADMIN` below `ZAIB` with language version **Standard** and pull this repository with abapGit. `ZCL_AIB_USER_ADMIN_SAP` uses functions that are not released for ABAP Cloud.
 3. Start `ZCL_AIB_USER_ADMIN_SETUP` with F9. It writes the access point `USER_ADMIN` with all tools and touches no user and no role. Start it again after an update that brings new tools.
+
+**Update from a version with one class per tool:** start `ZCL_AIB_USER_ADMIN_SETUP` right after the pull. Until then the tools still point to `ZCL_AIB_USER_ADMIN_ROLE`, `_USER`, `_DEL_ROLE` and `_DEL_USER`. Afterwards these four classes can be deleted.
 
 The address is `https://<host>:<port>/sap/bc/http/sap/zaib_mcp/user_admin`. Requests for the VS Code extension REST Client are in `test/user-admin.http`.
 

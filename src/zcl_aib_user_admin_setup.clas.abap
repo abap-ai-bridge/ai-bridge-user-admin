@@ -15,16 +15,16 @@ CLASS zcl_aib_user_admin_setup IMPLEMENTATION.
     " INSERT, not MODIFY: the table has only key fields. An existing row just sets sy-subrc = 4.
     INSERT zaib_acc_toolset FROM @( VALUE #( access_id = 'USER_ADMIN' toolset = 'USER_ADMIN' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_create_role' toolset = 'USER_ADMIN' status = 'R'
-      class_name = 'ZCL_AIB_USER_ADMIN_ROLE'
+      class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-create_role
       description = 'Creates a new role ZAIB_GEN_* with display authorizations for tools of the AI Bridge.' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_create_user' toolset = 'USER_ADMIN' status = 'R'
-      class_name = 'ZCL_AIB_USER_ADMIN_USER'
+      class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-create_user
       description = 'Creates a new user ZAIB_* without password and assigns existing roles ZAIB_GEN_*.' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_delete_role' toolset = 'USER_ADMIN' status = 'R'
-      class_name = 'ZCL_AIB_USER_ADMIN_DEL_ROLE'
+      class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-delete_role
       description = 'Deletes one role ZAIB_GEN_* that has no users any more. Cannot be undone.' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_delete_user' toolset = 'USER_ADMIN' status = 'R'
-      class_name = 'ZCL_AIB_USER_ADMIN_DEL_USER'
+      class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-delete_user
       description = 'Deletes one user ZAIB_*. Cannot be undone.' ) ).
     out->write( `Access point USER_ADMIN written with the tools to create and delete roles and users.` ).
     DATA(authorizer) = CAST zif_aib_authorizer( NEW zcl_aib_authorizer( ) ).
