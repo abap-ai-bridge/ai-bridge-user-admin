@@ -4,7 +4,7 @@ Tools for creating and deleting test users and roles from an AI client. They run
 
 **Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
 
-**Status:** limits and tools are tested with a double. The create tools have made real roles and users on ABAP Platform 2023. The delete tools have not deleted a real one yet.
+**Status:** limits and tools are tested with a double. The tools have created and deleted real roles and users on ABAP Platform 2023.
 
 | Tool | What it does |
 | --- | --- |
