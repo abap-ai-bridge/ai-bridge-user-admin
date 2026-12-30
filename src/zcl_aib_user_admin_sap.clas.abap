@@ -5,7 +5,6 @@ CLASS zcl_aib_user_admin_sap DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     INTERFACES zif_aib_user_admin_api.
   PRIVATE SECTION.
-    CONSTANTS incomplete TYPE string VALUE `Role not completed, look in PFCG for remains: `.
     METHODS create_definition
       IMPORTING role TYPE zif_aib_user_admin_api=>ty_role
       RAISING   zcx_aib_tool.
@@ -16,6 +15,10 @@ CLASS zcl_aib_user_admin_sap DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS generate_profile
       IMPORTING role TYPE zif_aib_user_admin_api=>ty_role
       RAISING   zcx_aib_tool.
+    "! Only for the role that the same call has just created
+    METHODS delete_new_role
+      IMPORTING name          TYPE zif_aib_user_admin_api=>ty_role-name
+      RETURNING VALUE(result) TYPE abap_bool.
     METHODS raise_role_errors
       IMPORTING messages TYPE REF TO if_spcg_msg_buffer
       RAISING   zcx_aib_tool.
@@ -60,12 +63,28 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
 
   METHOD zif_aib_user_admin_api~create_role.
     create_definition( role ).
+    " The definition is committed now. Whatever fails below must not leave a role behind.
     TRY.
         add_authorizations( role ).
-      CATCH cx_pfcg_role INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = incomplete && error->get_text( ) previous = error ).
+        generate_profile( role ).
+      CATCH zcx_aib_tool cx_pfcg_role INTO DATA(error).
+        DATA(reason) = error->get_text( ).
+        IF delete_new_role( role-name ) = abap_false.
+          reason = |{ reason } The incomplete role { role-name } remains, delete it in PFCG.|.
+        ENDIF.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |Role not created: { reason }| previous = error ).
     ENDTRY.
-    generate_profile( role ).
+  ENDMETHOD.
+
+  METHOD delete_new_role.
+    cl_pfcg_role_factory=>cleanup( ). " releases the lock
+    CALL FUNCTION 'PRGN_ACTIVITY_GROUP_DELETE'
+      EXPORTING
+        activity_group = CONV agr_name( name )
+        show_dialog    = space
+      EXCEPTIONS
+        OTHERS         = 0. " the check below decides
+    result = xsdbool( zif_aib_user_admin_api~role_exists( |{ name }| ) = abap_false ).
   ENDMETHOD.
 
   METHOD create_definition.
@@ -95,7 +114,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
                 eo_msg_buffer = DATA(messages) ).
     IF roots IS INITIAL.
       raise_role_errors( messages ).
-      RAISE EXCEPTION NEW zcx_aib_tool( message = incomplete && `no authorization or role locked.` ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `no authorization or role locked.` ).
     ENDIF.
     DATA(sap_role) = roots[ 1 ]-role_ref.
     LOOP AT role-values INTO DATA(row) GROUP BY ( auth_no = row-auth_no object = row-object ) INTO DATA(authorization).
@@ -125,7 +144,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
       raise_role_errors( messages ).
       " A rejected value does not always have a message
       IF line_exists( checked_values[ change_mode = if_pfcg_role=>co_failed_create ] ).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ incomplete }values of { authorization-object } were rejected.| ).
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |values of { authorization-object } were rejected.| ).
       ENDIF.
     ENDLOOP.
     cl_pfcg_role_factory=>do_check( IMPORTING ev_rejected = DATA(rejected) eo_msg_buffer = messages ).
@@ -135,7 +154,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
     ENDIF.
     raise_role_errors( messages ).
     IF rejected = abap_true.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = incomplete && `the authorizations were rejected.` ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `the authorizations were rejected.` ).
     ENDIF.
     cl_pfcg_role_factory=>cleanup( ).
   ENDMETHOD.
@@ -152,9 +171,9 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
       EXCEPTIONS
         OTHERS             = 1.
     DATA(failed) = xsdbool( sy-subrc <> 0 ).
-    raise_errors( messages = return prefix = `Role without profile, generate it in PFCG: ` ).
+    raise_errors( messages = return prefix = `no profile: ` ).
     IF failed = abap_true.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = `Role without profile, the SAP function gave no reason. Generate it in PFCG.` ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `no profile, the SAP function gave no reason.` ).
     ENDIF.
   ENDMETHOD.
 
@@ -200,7 +219,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
         WITH message-msgv1 message-msgv2 message-msgv3 message-msgv4 INTO DATA(text).
       APPEND VALUE #( type = 'E' message = text ) TO errors.
     ENDLOOP.
-    raise_errors( messages = errors prefix = incomplete ).
+    raise_errors( errors ).
   ENDMETHOD.
 
   METHOD raise_errors.

@@ -22,7 +22,7 @@ They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization wi
 
 The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activities 01 and 03 and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
 
-The SAP functions for roles and users commit on their own. After an error a role without authorizations or a user without roles can remain, and the error text says so. Delete it in `PFCG` or `SU01` before the next try, because the tools never change what exists.
+The SAP functions for roles and users commit on their own. If a role fails half way, the tool deletes the role it has just created, which needs the authorization to delete roles. If it cannot, the error text says so. If the assignment of roles fails, the user remains without roles, delete it in `SU01` before the next try.
 
 ## Installation
 
