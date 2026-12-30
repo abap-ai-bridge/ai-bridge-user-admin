@@ -4,7 +4,7 @@ Tools for creating test users and roles from an AI client. They run on the [tool
 
 **Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
 
-**Status:** limits and tools are tested with a double. The first real calls in a system on ABAP Platform 2023 are in progress.
+**Status:** limits and tools are tested with a double. Both tools have created real roles and users on ABAP Platform 2023.
 
 | Tool | Creates |
 | --- | --- |
