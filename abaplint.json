@@ -1,0 +1,35 @@
+{
+  "global": {
+    "files": "/src/**/*.*"
+  },
+  "dependencies": [
+    {
+      "url": "https://github.com/open-abap/open-abap-core",
+      "folder": "/deps",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-ai-bridge/ai-bridge-base",
+      "folder": "/deps-base",
+      "files": "/src/**/*.*"
+    }
+  ],
+  "syntax": {
+    "version": "v758",
+    "errorNamespace": "^(ZAIB|Z.._AIB|LCL_|LTCL_|LTD_)"
+  },
+  "rules": {
+    "parser_error": true,
+    "check_syntax": true,
+    "unknown_types": true,
+    "xml_consistency": true,
+    "cds_parser_error": true,
+    "unused_variables": true,
+    "uncaught_exception": true,
+    "sql_escape_host_variables": true,
+    "obsolete_statement": true,
+    "line_length": {
+      "length": 130
+    }
+  }
+}

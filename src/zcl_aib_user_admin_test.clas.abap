@@ -1,0 +1,191 @@
+"! Tests of the limits and of both tools with a double for the SAP system. Creates nothing.
+CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING RISK LEVEL HARMLESS DURATION SHORT.
+  PUBLIC SECTION.
+    INTERFACES zif_aib_user_admin_api.
+  PRIVATE SECTION.
+    DATA productive TYPE abap_bool.
+    DATA roles TYPE zif_aib_user_admin_api=>tt_role_name.
+    DATA users TYPE zif_aib_user_admin_api=>tt_role_name.
+    DATA new_role TYPE zif_aib_user_admin_api=>ty_role.
+    DATA new_user TYPE zif_aib_user_admin_api=>ty_user.
+    METHODS setup.
+    "! Same order as in the call chain: input schema first, then the tool
+    METHODS run
+      IMPORTING tool          TYPE REF TO zif_aib_tool
+                args          TYPE string
+      RETURNING VALUE(result) TYPE string.
+    METHODS role_with
+      IMPORTING authorizations TYPE string
+      RETURNING VALUE(result)  TYPE string.
+    METHODS create_user
+      IMPORTING args          TYPE string
+      RETURNING VALUE(result) TYPE string.
+    METHODS assert_role_rejected
+      IMPORTING authorizations TYPE string
+                text           TYPE string.
+    METHODS role_for_demo FOR TESTING.
+    METHODS role_without_tools FOR TESTING.
+    METHODS role_names FOR TESTING.
+    METHODS no_other_objects FOR TESTING.
+    METHODS display_only FOR TESTING.
+    METHODS no_wildcards FOR TESTING.
+    METHODS admin_cannot_be_granted FOR TESTING.
+    METHODS fields_must_be_complete FOR TESTING.
+    METHODS user_with_role FOR TESTING.
+    METHODS user_names FOR TESTING.
+    METHODS user_needs_generated_role FOR TESTING.
+    METHODS validity_is_limited FOR TESTING.
+    METHODS no_password_input FOR TESTING.
+    METHODS never_in_production FOR TESTING.
+ENDCLASS.
+CLASS zcl_aib_user_admin_test IMPLEMENTATION.
+  METHOD zif_aib_user_admin_api~is_productive.
+    result = productive.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~get_fields.
+    CASE object.
+      WHEN `ZAIB_TOOL`.
+        result = VALUE #( ( `ZAIB_TSET` ) ( `ZAIB_TNAM` ) ( `ACTVT` ) ).
+      WHEN `ZAIB_DEMO`.
+        result = VALUE #( ( `ZAIB_VKORG` ) ( `ACTVT` ) ).
+    ENDCASE.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~role_exists.
+    result = xsdbool( line_exists( roles[ table_line = name ] ) ).
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~user_exists.
+    result = xsdbool( line_exists( users[ table_line = name ] ) ).
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~create_role.
+    new_role = role.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~create_user.
+    new_user = user.
+  ENDMETHOD.
+
+  METHOD setup.
+    roles = VALUE #( ( `ZAIB_GEN_OLD` ) ( `SAP_ALL_ROLE` ) ).
+    users = VALUE #( ( `ZAIB_OLD` ) ).
+  ENDMETHOD.
+  METHOD run.
+    TRY.
+        NEW zcl_aib_schema( )->check( schema_json = tool->get_definition( )-input_schema args_json = args ).
+        result = tool->execute( VALUE #( args_json = args ) )-json.
+      CATCH zcx_aib_tool INTO DATA(error).
+        result = |ERROR { error->get_text( ) }|.
+    ENDTRY.
+  ENDMETHOD.
+  METHOD role_with.
+    result = run( tool = NEW zcl_aib_user_admin_role( me )
+                  args = `{"name":"ZAIB_GEN_X","description":"Test","authorizations":[` && authorizations && `]}` ).
+  ENDMETHOD.
+  METHOD create_user.
+    result = run( tool = NEW zcl_aib_user_admin_user( me ) args = args ).
+  ENDMETHOD.
+  METHOD assert_role_rejected.
+    DATA(answer) = role_with( authorizations ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP |ERROR *{ text }*| ) msg = answer ).
+    cl_abap_unit_assert=>assert_initial( new_role ).
+  ENDMETHOD.
+
+  METHOD role_for_demo.
+    cl_abap_unit_assert=>assert_equals(
+      act = role_with( `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2000","3000"]},` &&
+                       `{"field":"ACTVT","values":["03"]}]}` )
+      exp = `{"role":"ZAIB_GEN_X","created":true}` ).
+    " Three values for the start of the service, three from the input
+    cl_abap_unit_assert=>assert_equals( act = lines( new_role-values ) exp = 6 ).
+    cl_abap_unit_assert=>assert_equals( act = new_role-values[ 5 ]-value exp = '3000' ).
+    cl_abap_unit_assert=>assert_equals( act = new_role-values[ 5 ]-auth_no exp = 2 ).
+  ENDMETHOD.
+  METHOD role_without_tools.
+    run( tool = NEW zcl_aib_user_admin_role( me ) args = `{"name":"ZAIB_GEN_B","description":"Test"}` ).
+    cl_abap_unit_assert=>assert_equals( act = lines( new_role-values ) exp = 3 ).
+    cl_abap_unit_assert=>assert_equals( act = new_role-values[ 3 ]-value exp = 'ZAIB_MCP' ).
+  ENDMETHOD.
+  METHOD role_names.
+    LOOP AT VALUE string_table( ( `Z_OTHER_ROLE` ) ( `ZAIB_GEN_` && `*` ) ( `ZAIB_GEN_a` ) ( `ZAIB_GEN_OLD` ) ) INTO DATA(name).
+      DATA(answer) = run( tool = NEW zcl_aib_user_admin_role( me )
+                          args = `{"name":"` && name && `","description":"Test"}` ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = name ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( new_role ).
+  ENDMETHOD.
+  METHOD no_other_objects.
+    assert_role_rejected( authorizations = `{"object":"S_DEVELOP","fields":[{"field":"ACTVT","values":["03"]}]}`
+                          text = `must start with ZAIB_` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_NONE","fields":[{"field":"ACTVT","values":["03"]}]}`
+                          text = `does not exist` ).
+  ENDMETHOD.
+  METHOD display_only.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2000"]},` &&
+                                           `{"field":"ACTVT","values":["03","01"]}]}`
+                          text = `only 03` ).
+  ENDMETHOD.
+  METHOD no_wildcards.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2*"]},` &&
+                                           `{"field":"ACTVT","values":["03"]}]}`
+                          text = `only single values` ).
+  ENDMETHOD.
+  METHOD admin_cannot_be_granted.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_TOOL","fields":[{"field":"ZAIB_TSET","values":["USER_ADMIN"]},` &&
+                                           `{"field":"ZAIB_TNAM","values":["X"]},{"field":"ACTVT","values":["03"]}]}`
+                          text = `cannot be granted` ).
+  ENDMETHOD.
+  METHOD fields_must_be_complete.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ACTVT","values":["03"]}]}`
+                          text = `ZAIB_VKORG is missing` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"OTHER","values":["1"]}]}`
+                          text = `has no field OTHER` ).
+  ENDMETHOD.
+
+  METHOD user_with_role.
+    DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"Test","roles":["ZAIB_GEN_OLD"],"userType":"system"}` ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `*"created":true*` ) msg = answer ).
+    cl_abap_unit_assert=>assert_equals( act = new_user-type exp = 'B' ).
+    cl_abap_unit_assert=>assert_equals( act = new_user-roles exp = VALUE string_table( ( `ZAIB_GEN_OLD` ) ) ).
+    cl_abap_unit_assert=>assert_not_initial( new_user-valid_to ).
+  ENDMETHOD.
+  METHOD user_names.
+    LOOP AT VALUE string_table( ( `DDIC_NEW` ) ( `ZAIB_c` ) ( `ZAIB_OLD` ) ) INTO DATA(name).
+      DATA(answer) = create_user( `{"name":"` && name && `","lastName":"Test","roles":["ZAIB_GEN_OLD"]}` ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = name ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( new_user ).
+  ENDMETHOD.
+  METHOD user_needs_generated_role.
+    LOOP AT VALUE string_table( ( `SAP_ALL_ROLE` ) ( `ZAIB_GEN_NONE` ) ) INTO DATA(role).
+      DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"Test","roles":["` && role && `"]}` ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = role ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_initial( new_user ).
+  ENDMETHOD.
+  METHOD validity_is_limited.
+    DATA(rules) = NEW zcl_aib_user_admin_rules( me ).
+    TRY.
+        cl_abap_unit_assert=>assert_equals(
+          act = rules->read_user( args_json = `{"name":"ZAIB_C","roles":[],"validDays":90}` today = '20260101' )-valid_to
+          exp = '20260401' ).
+        cl_abap_unit_assert=>assert_equals(
+          act = rules->read_user( args_json = `{"name":"ZAIB_C","roles":[]}` today = '20260101' )-valid_to
+          exp = '20260131' ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>fail( error->get_text( ) ).
+    ENDTRY.
+    LOOP AT VALUE string_table( ( `0` ) ( `91` ) ( `-1` ) ( `99999999999` ) ) INTO DATA(days).
+      DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"validDays":` && days && `}` ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR validDays*` ) msg = days ).
+    ENDLOOP.
+  ENDMETHOD.
+  METHOD no_password_input.
+    DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"password":"x"}` ).
+    cl_abap_unit_assert=>assert_equals( act = answer exp = `ERROR password is unknown.` ).
+  ENDMETHOD.
+  METHOD never_in_production.
+    productive = abap_true.
+    assert_role_rejected( authorizations = `` text = `productive` ).
+    DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"]}` ).
+    cl_abap_unit_assert=>assert_true( xsdbool( answer CP `ERROR *productive*` ) ).
+    cl_abap_unit_assert=>assert_initial( new_user ).
+  ENDMETHOD.
+ENDCLASS.

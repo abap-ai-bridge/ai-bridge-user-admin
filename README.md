@@ -1,0 +1,37 @@
+# ABAP AI Bridge: User Administration
+
+Tools for creating test users and roles from an AI client. They run on the [tool base](https://github.com/abap-ai-bridge/ai-bridge-base) and are called through the [MCP server](https://github.com/abap-ai-bridge/ai-bridge-mcp).
+
+**Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
+
+**Status:** limits and tools are tested with a double. `ZCL_AIB_USER_ADMIN_SAP`, the class that calls the SAP functions, has not created a role or a user in a system yet.
+
+| Tool | Creates |
+| --- | --- |
+| `user_admin_create_role` | a new role `ZAIB_GEN_*` with generated profile |
+| `user_admin_create_user` | a new user `ZAIB_*` with existing roles `ZAIB_GEN_*` |
+
+## Limits
+
+They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization widens them.
+
+- Existing users and roles are never changed.
+- A role gets the start of the HTTP service `ZAIB_MCP` and authorization objects `ZAIB_*`, only with activity 03, only single values, no `*`, and never the toolset `USER_ADMIN`.
+- No password: the user is created without one and cannot log on. An administrator sets it in `SU01`.
+- A user is valid for 30 days, at most 90.
+
+The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activities 01 and 03 and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
+
+The SAP functions for users commit on their own. If the assignment of the roles fails, the user remains without roles and the error text says so.
+
+## Installation
+
+1. Install the tool base and the MCP server.
+2. Create the package `ZAIB_USER_ADMIN` below `ZAIB` with language version **Standard** and pull this repository with abapGit. `ZCL_AIB_USER_ADMIN_SAP` uses functions that are not released for ABAP Cloud.
+3. Start `ZCL_AIB_USER_ADMIN_SETUP` with F9. It writes the access point `USER_ADMIN` with both tools and creates no user and no role.
+
+The address is `https://<host>:<port>/sap/bc/http/sap/zaib_mcp/user_admin`. Requests for the VS Code extension REST Client are in `test/user-admin.http`.
+
+## Checks
+
+`npm ci`, then `npm test`. `AIB_BASE=<folder>` uses a local copy of the tool base.

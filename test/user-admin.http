@@ -1,0 +1,290 @@
+# Creates two test users for the demo tool, for the VS Code extension "REST Client" (humao.rest-client).
+# Requests 2 to 5 create real roles and users in the client of AIB_URL. Send them one by one.
+# Copy .env.example to .env in this folder and fill it. Git ignores .env.
+# The extension does not check the server certificate. Use it only for test systems.
+
+@url = {{$dotenv AIB_URL}}
+@version = 2026-07-28
+
+### 1. Tools of this user: expects both user_admin tools
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/list
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/list",
+  "params": {
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 2. Role for user B: may call the server, sees no tool
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_NO_TOOL",
+      "description": "AI Bridge test: no tool"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 3. User B without any tool
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_user",
+    "arguments": {
+      "name": "ZAIB_B",
+      "lastName": "Test B",
+      "roles": [
+        "ZAIB_GEN_NO_TOOL"
+      ],
+      "userType": "system"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 4. Role for user C: demo tool, only sales organization 2000
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_DEMO_2000",
+      "description": "AI Bridge test: demo orders of 2000",
+      "authorizations": [
+        {
+          "object": "ZAIB_TOOL",
+          "fields": [
+            {
+              "field": "ACTVT",
+              "values": [
+                "03"
+              ]
+            },
+            {
+              "field": "ZAIB_TSET",
+              "values": [
+                "DEMO"
+              ]
+            },
+            {
+              "field": "ZAIB_TNAM",
+              "values": [
+                "DEMO_ORDER_SEARCH"
+              ]
+            }
+          ]
+        },
+        {
+          "object": "ZAIB_DEMO",
+          "fields": [
+            {
+              "field": "ACTVT",
+              "values": [
+                "03"
+              ]
+            },
+            {
+              "field": "ZAIB_VKORG",
+              "values": [
+                "2000"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 5. User C with the demo tool
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 5,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_user",
+    "arguments": {
+      "name": "ZAIB_C",
+      "lastName": "Test C",
+      "roles": [
+        "ZAIB_GEN_DEMO_2000"
+      ],
+      "userType": "system"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 6. Must fail: activity 01 cannot be granted
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_REJECTED",
+      "description": "Must not exist",
+      "authorizations": [
+        {
+          "object": "ZAIB_DEMO",
+          "fields": [
+            {
+              "field": "ACTVT",
+              "values": [
+                "01"
+              ]
+            },
+            {
+              "field": "ZAIB_VKORG",
+              "values": [
+                "2000"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 7. Must fail: only names with ZAIB_
+# @no-cookie-jar
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_user
+
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_user",
+    "arguments": {
+      "name": "OTHER_B",
+      "lastName": "Test",
+      "roles": [
+        "ZAIB_GEN_NO_TOOL"
+      ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
