@@ -106,13 +106,27 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
       raise_role_errors( messages ).
       CLEAR values.
       LOOP AT GROUP authorization INTO DATA(member).
-        APPEND VALUE #( field = member-field low = member-value ) TO values.
+        APPEND VALUE #( field = member-field low = member-value change_mode = if_pfcg_role=>co_insert ) TO values.
       ENDLOOP.
-      sap_role->if_pfcg_role_authorization~replace_values_for_one_auth(
-        EXPORTING is_auth            = new_authorization
-                  it_auth_values_all = values
-        IMPORTING eo_msg_buffer      = messages ).
+      " S_START has its own maintenance dialog in PFCG. SAP has a separate method for such objects
+      " and each of the two methods rejects the objects of the other one.
+      IF authorization-object = if_pfcg_role=>co_obj_s_start.
+        sap_role->if_pfcg_role_authorization~replace_values_for_one_auth(
+          EXPORTING is_auth            = new_authorization
+                    it_auth_values_all = values
+          IMPORTING eo_msg_buffer      = messages ).
+      ELSE.
+        sap_role->if_pfcg_role_authorization~set_values_for_auth(
+          EXPORTING is_auth        = new_authorization
+                    it_auth_values = values
+          IMPORTING et_auth_values = DATA(checked_values)
+                    eo_msg_buffer  = messages ).
+      ENDIF.
       raise_role_errors( messages ).
+      " A rejected value does not always have a message
+      IF line_exists( checked_values[ change_mode = if_pfcg_role=>co_failed_create ] ).
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ incomplete }values of { authorization-object } were rejected.| ).
+      ENDIF.
     ENDLOOP.
     cl_pfcg_role_factory=>do_check( IMPORTING ev_rejected = DATA(rejected) eo_msg_buffer = messages ).
     IF rejected = abap_false.

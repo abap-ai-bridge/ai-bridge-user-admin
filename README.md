@@ -4,7 +4,7 @@ Tools for creating test users and roles from an AI client. They run on the [tool
 
 **Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
 
-**Status:** limits and tools are tested with a double. `ZCL_AIB_USER_ADMIN_SAP`, the class that calls the SAP functions, has not created a role or a user in a system yet.
+**Status:** limits and tools are tested with a double. The first real calls in a system on ABAP Platform 2023 are in progress.
 
 | Tool | Creates |
 | --- | --- |
@@ -22,7 +22,7 @@ They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization wi
 
 The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activities 01 and 03 and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
 
-The SAP functions for users commit on their own. If the assignment of the roles fails, the user remains without roles and the error text says so.
+The SAP functions for roles and users commit on their own. After an error a role without authorizations or a user without roles can remain, and the error text says so. Delete it in `PFCG` or `SU01` before the next try, because the tools never change what exists.
 
 ## Installation
 
