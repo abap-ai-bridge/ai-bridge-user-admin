@@ -22,6 +22,11 @@ CLASS zcl_aib_user_admin_sap DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS assign_roles
       IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
       RAISING   zcx_aib_tool.
+    "! Replaces the direct roles of the user with this list
+    METHODS save_assignments
+      IMPORTING user_name   TYPE zif_aib_user_admin_api=>ty_user-name
+                assignments TYPE suid_tt_bapiagr
+      RAISING   zcx_aib_tool.
     "! Reads back what the SAP function has saved: every role and its profile
     METHODS check_assignment
       IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
@@ -102,6 +107,48 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
     role_name = name.
     SELECT DISTINCT uname FROM agr_users WHERE agr_name = @role_name ORDER BY uname INTO TABLE @DATA(users).
     result = VALUE #( FOR user IN users ( |{ user-uname }| ) ).
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~get_user_end.
+    DATA user_name TYPE usr02-bname.
+    user_name = name.
+    SELECT SINGLE gltgb FROM usr02 WHERE bname = @user_name INTO @result.
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~get_assignments.
+    DATA user_name TYPE agr_users-uname.
+    user_name = name.
+    SELECT agr_name, from_dat, to_dat, org_flag, col_flag FROM agr_users
+      WHERE uname = @user_name ORDER BY agr_name, from_dat, to_dat INTO TABLE @DATA(rows).
+    result = VALUE #( FOR row IN rows ( role = row-agr_name valid_from = row-from_dat valid_to = row-to_dat
+      indirect = xsdbool( row-org_flag IS NOT INITIAL OR row-col_flag IS NOT INITIAL ) ) ).
+  ENDMETHOD.
+
+  METHOD zif_aib_user_admin_api~assign_role.
+    DATA assignments TYPE suid_tt_bapiagr.
+    DATA reason TYPE string.
+    DATA(before) = zif_aib_user_admin_api~get_assignments( |{ assignment-user }| ).
+    LOOP AT before INTO DATA(row).
+      APPEND VALUE #( agr_name = row-role from_dat = row-valid_from to_dat = row-valid_to ) TO assignments.
+    ENDLOOP.
+    APPEND VALUE #( agr_name = assignment-role from_dat = sy-datum to_dat = assignment-valid_to ) TO assignments.
+    TRY.
+        save_assignments( user_name = assignment-user assignments = assignments ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        reason = error->get_text( ).
+    ENDTRY.
+    " The function commits also when it reports a warning, so look at the old roles in every case
+    DATA(after) = zif_aib_user_admin_api~get_assignments( |{ assignment-user }| ).
+    LOOP AT before INTO row.
+      IF NOT line_exists( after[ role = row-role valid_from = row-valid_from valid_to = row-valid_to ] ).
+        RAISE EXCEPTION NEW zcx_aib_tool( previous = error message =
+          |User { assignment-user } has lost role { row-role }, assign it again in SU01. { reason }| ).
+      ENDIF.
+    ENDLOOP.
+    IF error IS BOUND.
+      RAISE EXCEPTION error.
+    ENDIF.
+    check_assignment( VALUE #( name = assignment-user roles = VALUE #( ( |{ assignment-role }| ) ) ) ).
   ENDMETHOD.
 
   METHOD zif_aib_user_admin_api~delete_role.
@@ -252,17 +299,22 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD assign_roles.
-    DATA return TYPE bapirettab.
     " Exactly this type: the function passes the table on to a FORM and any other table key ends in an exception
     DATA assignments TYPE suid_tt_bapiagr.
     LOOP AT user-roles INTO DATA(name).
       APPEND VALUE #( agr_name = name from_dat = sy-datum to_dat = user-valid_to ) TO assignments.
     ENDLOOP.
+    save_assignments( user_name = user-name assignments = assignments ).
+  ENDMETHOD.
+
+  METHOD save_assignments.
+    DATA return TYPE bapirettab.
+    DATA(activity_groups) = assignments. " a TABLES parameter must be changeable
     CALL FUNCTION 'BAPI_USER_ACTGROUPS_ASSIGN'
       EXPORTING
-        username       = CONV bapibname-bapibname( user-name )
+        username       = CONV bapibname-bapibname( user_name )
       TABLES
-        activitygroups = assignments
+        activitygroups = activity_groups
         return         = return.
     " A warning means that roles are missing
     LOOP AT return ASSIGNING FIELD-SYMBOL(<message>) WHERE type = 'W'.

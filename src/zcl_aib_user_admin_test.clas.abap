@@ -10,6 +10,9 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     DATA new_user TYPE zif_aib_user_admin_api=>ty_user.
     DATA role_users TYPE zif_aib_user_admin_api=>tt_role_name.
     DATA deleted TYPE string.
+    DATA user_end TYPE d.
+    DATA assignments TYPE zif_aib_user_admin_api=>tt_assignment.
+    DATA new_assignment TYPE zif_aib_user_admin_api=>ty_new_assignment.
     METHODS setup.
     "! Same way as the factory creates it
     METHODS new_tool
@@ -29,11 +32,19 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     METHODS assert_role_rejected
       IMPORTING authorizations TYPE string
                 text           TYPE string.
+    METHODS assign_role
+      IMPORTING args          TYPE string
+      RETURNING VALUE(result) TYPE string.
+    METHODS assert_assignment_rejected
+      IMPORTING args TYPE string
+                text TYPE string.
     METHODS role_for_demo FOR TESTING.
     METHODS role_without_tools FOR TESTING.
     METHODS role_names FOR TESTING.
     METHODS no_other_objects FOR TESTING.
     METHODS display_only FOR TESTING.
+    METHODS role_for_process FOR TESTING.
+    METHODS process_limits FOR TESTING.
     METHODS no_wildcards FOR TESTING.
     METHODS admin_cannot_be_granted FOR TESTING.
     METHODS fields_must_be_complete FOR TESTING.
@@ -43,6 +54,14 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     METHODS validity_is_limited FOR TESTING.
     METHODS no_password_input FOR TESTING.
     METHODS never_in_production FOR TESTING.
+    METHODS assigns_one_role FOR TESTING.
+    METHODS assign_needs_exact_names FOR TESTING.
+    METHODS assign_not_twice FOR TESTING.
+    METHODS assign_not_with_indirect_roles FOR TESTING.
+    METHODS assign_not_to_own_user FOR TESTING.
+    METHODS assignment_ends_with_user FOR TESTING.
+    METHODS assignment_validity FOR TESTING.
+    METHODS no_assignment_in_production FOR TESTING.
     METHODS deletes_one_user FOR TESTING.
     METHODS deletes_one_role FOR TESTING.
     METHODS delete_needs_exact_name FOR TESTING.
@@ -62,6 +81,8 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
         result = VALUE #( ( `ZAIB_TSET` ) ( `ZAIB_TNAM` ) ( `ACTVT` ) ).
       WHEN `ZAIB_DEMO`.
         result = VALUE #( ( `ZAIB_VKORG` ) ( `ACTVT` ) ).
+      WHEN `ZAIB_PROC`.
+        result = VALUE #( ( `ACTVT` ) ( `ZAIB_PNAM` ) ).
     ENDCASE.
   ENDMETHOD.
   METHOD zif_aib_user_admin_api~role_exists.
@@ -77,6 +98,15 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     new_user = user.
   ENDMETHOD.
 
+  METHOD zif_aib_user_admin_api~get_user_end.
+    result = user_end.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~get_assignments.
+    result = assignments.
+  ENDMETHOD.
+  METHOD zif_aib_user_admin_api~assign_role.
+    new_assignment = assignment.
+  ENDMETHOD.
   METHOD zif_aib_user_admin_api~get_role_users.
     result = role_users.
   ENDMETHOD.
@@ -119,6 +149,15 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( new_role ).
   ENDMETHOD.
 
+  METHOD assign_role.
+    result = run( tool = new_tool( zcl_aib_user_admin_tools=>tools-assign_role ) args = args ).
+  ENDMETHOD.
+  METHOD assert_assignment_rejected.
+    DATA(answer) = assign_role( args ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP |ERROR *{ text }*| ) msg = |{ args }: { answer }| ).
+    cl_abap_unit_assert=>assert_initial( new_assignment ).
+  ENDMETHOD.
+
   METHOD role_for_demo.
     cl_abap_unit_assert=>assert_equals(
       act = role_with( `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2000","3000"]},` &&
@@ -152,6 +191,34 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2000"]},` &&
                                            `{"field":"ACTVT","values":["03","01"]}]}`
                           text = `only 03` ).
+  ENDMETHOD.
+  METHOD role_for_process.
+    cl_abap_unit_assert=>assert_equals(
+      act = role_with( `{"object":"ZAIB_PROC","fields":[{"field":"ZAIB_PNAM","values":["DEMO_AGENT"]},` &&
+                       `{"field":"ACTVT","values":["16"]}]}` )
+      exp = `{"role":"ZAIB_GEN_X","created":true}` ).
+    cl_abap_unit_assert=>assert_equals( act = lines( new_role-values ) exp = 5 ).
+    cl_abap_unit_assert=>assert_equals( act = new_role-values[ 4 ]-value exp = 'DEMO_AGENT' ).
+    cl_abap_unit_assert=>assert_equals( act = new_role-values[ 5 ]-value exp = '16' ).
+  ENDMETHOD.
+  METHOD process_limits.
+    " 16 only for ZAIB_PROC
+    assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2000"]},` &&
+                                           `{"field":"ACTVT","values":["16"]}]}`
+                          text = `only 03` ).
+    " and nothing else there
+    LOOP AT VALUE string_table( ( `01` ) ( `02` ) ( `03` ) ( `06` ) ) INTO DATA(activity).
+      assert_role_rejected( authorizations = `{"object":"ZAIB_PROC","fields":[{"field":"ZAIB_PNAM","values":["DEMO_AGENT"]},` &&
+                                             `{"field":"ACTVT","values":["16","` && activity && `"]}]}`
+                            text = `only 16` ).
+    ENDLOOP.
+    LOOP AT VALUE string_table( ( `*` ) ( `DEMO_*` ) ( `A..Z` ) ( `A-Z` ) ( `DEMO+` ) ( `demo_agent` ) ) INTO DATA(process).
+      assert_role_rejected( authorizations = `{"object":"ZAIB_PROC","fields":[{"field":"ZAIB_PNAM","values":["` && process &&
+                                             `"]},{"field":"ACTVT","values":["16"]}]}`
+                            text = `ZAIB_PNAM: ` ).
+    ENDLOOP.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_PROC","fields":[{"field":"ACTVT","values":["16"]}]}`
+                          text = `ZAIB_PNAM is missing` ).
   ENDMETHOD.
   METHOD no_wildcards.
     assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2*"]},` &&
@@ -218,6 +285,81 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"]}` ).
     cl_abap_unit_assert=>assert_true( xsdbool( answer CP `ERROR *productive*` ) ).
     cl_abap_unit_assert=>assert_initial( new_user ).
+  ENDMETHOD.
+
+  METHOD assigns_one_role.
+    assignments = VALUE #( ( role = 'ZAIB_GEN_OTHER' valid_from = '20260101' valid_to = '99991231' ) ).
+    DATA(answer) = assign_role( `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}` ).
+    cl_abap_unit_assert=>assert_true(
+      act = xsdbool( answer CP `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD","assigned":true,"validTo":"*` ) msg = answer ).
+    cl_abap_unit_assert=>assert_equals( act = new_assignment-user exp = 'ZAIB_OLD' ).
+    cl_abap_unit_assert=>assert_equals( act = new_assignment-role exp = 'ZAIB_GEN_OLD' ).
+  ENDMETHOD.
+  METHOD assign_needs_exact_names.
+    " An existing user outside of the prefix, so only the rule can stop the call
+    APPEND `DDIC` TO users.
+    LOOP AT VALUE string_table( ( `{}` ) ( `{"user":"ZAIB_OLD"}` ) ( `{"role":"ZAIB_GEN_OLD"}` )
+                                ( `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD","profile":"X"}` ) ) INTO DATA(args).
+      assert_assignment_rejected( args = args text = `` ).
+    ENDLOOP.
+    LOOP AT VALUE string_table( ( `DDIC` ) ( `ZAIB_*` ) ( `zaib_old` ) ( `ZAIB_NONE` ) ) INTO DATA(user).
+      assert_assignment_rejected( args = `{"user":"` && user && `","role":"ZAIB_GEN_OLD"}` text = `` ).
+    ENDLOOP.
+    assert_assignment_rejected( args = `{"user":"ZAIB_NONE","role":"ZAIB_GEN_OLD"}` text = `does not exist` ).
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"SAP_ALL_ROLE"}` text = `must start with ZAIB_GEN_` ).
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_*"}` text = `must start with ZAIB_GEN_` ).
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_NONE"}` text = `does not exist` ).
+  ENDMETHOD.
+  METHOD assign_not_twice.
+    assignments = VALUE #( ( role = 'ZAIB_GEN_OLD' valid_from = '20260101' valid_to = '99991231' ) ).
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}` text = `already has role` ).
+    " An expired assignment does not count
+    assignments[ 1 ]-valid_to = '20260102'.
+    DATA(answer) = assign_role( `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}` ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `*"assigned":true*` ) msg = answer ).
+  ENDMETHOD.
+  METHOD assign_not_with_indirect_roles.
+    assignments = VALUE #( ( role = 'OTHER' valid_from = '20260101' valid_to = '99991231' indirect = abap_true ) ).
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}` text = `composite role` ).
+  ENDMETHOD.
+  METHOD assign_not_to_own_user.
+    TRY.
+        NEW zcl_aib_user_admin_rules( me )->read_assignment( args_json = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}`
+                                                             today     = '20260101'
+                                                             caller    = `ZAIB_OLD` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `You cannot assign a role to your own user.` ).
+    ENDTRY.
+  ENDMETHOD.
+  METHOD assignment_ends_with_user.
+    DATA(rules) = NEW zcl_aib_user_admin_rules( me ).
+    DATA(args) = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD","validDays":90}`.
+    TRY.
+        cl_abap_unit_assert=>assert_equals(
+          act = rules->read_assignment( args_json = args today = '20260101' caller = `X` )-valid_to exp = '20260401' ).
+        user_end = '20260110'.
+        cl_abap_unit_assert=>assert_equals(
+          act = rules->read_assignment( args_json = args today = '20260101' caller = `X` )-valid_to exp = '20260110' ).
+      CATCH zcx_aib_tool INTO DATA(error).
+        cl_abap_unit_assert=>fail( error->get_text( ) ).
+    ENDTRY.
+    TRY.
+        rules->read_assignment( args_json = args today = '20260111' caller = `X` ).
+        cl_abap_unit_assert=>fail( ).
+      CATCH zcx_aib_tool INTO error.
+        cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `User ZAIB_OLD is not valid any more.` ).
+    ENDTRY.
+  ENDMETHOD.
+  METHOD assignment_validity.
+    LOOP AT VALUE string_table( ( `0` ) ( `91` ) ( `-1` ) ) INTO DATA(days).
+      assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD","validDays":` && days && `}`
+                                  text = `validDays` ).
+    ENDLOOP.
+  ENDMETHOD.
+  METHOD no_assignment_in_production.
+    productive = abap_true.
+    assert_assignment_rejected( args = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}` text = `productive` ).
   ENDMETHOD.
 
   METHOD deletes_one_user.

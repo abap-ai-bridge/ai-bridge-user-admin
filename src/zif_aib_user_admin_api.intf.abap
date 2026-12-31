@@ -21,7 +21,19 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
       type      TYPE c LENGTH 1,
       valid_to  TYPE d,
       roles     TYPE tt_role_name,
-    END OF ty_user.
+    END OF ty_user,
+    BEGIN OF ty_assignment,
+      role       TYPE c LENGTH 30,
+      valid_from TYPE d,
+      valid_to   TYPE d,
+      indirect   TYPE abap_bool,     " from a composite role or from HR
+    END OF ty_assignment,
+    tt_assignment TYPE STANDARD TABLE OF ty_assignment WITH EMPTY KEY,
+    BEGIN OF ty_new_assignment,
+      user     TYPE c LENGTH 12,
+      role     TYPE c LENGTH 30,
+      valid_to TYPE d,
+    END OF ty_new_assignment.
   METHODS is_productive
     RETURNING VALUE(result) TYPE abap_bool.
   "! Fields of an authorization object, empty if it does not exist
@@ -38,6 +50,18 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
   METHODS get_role_users
     IMPORTING name          TYPE string
     RETURNING VALUE(result) TYPE tt_role_name.
+  "! Last day of the user, initial if there is no end
+  METHODS get_user_end
+    IMPORTING name          TYPE string
+    RETURNING VALUE(result) TYPE d.
+  "! Roles of the user, also expired assignments
+  METHODS get_assignments
+    IMPORTING name          TYPE string
+    RETURNING VALUE(result) TYPE tt_assignment.
+  "! Adds one role from today on, all other roles of the user stay
+  METHODS assign_role
+    IMPORTING assignment TYPE ty_new_assignment
+    RAISING   zcx_aib_tool.
   METHODS delete_role
     IMPORTING name TYPE string
     RAISING   zcx_aib_tool.

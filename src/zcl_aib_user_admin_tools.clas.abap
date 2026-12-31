@@ -8,6 +8,7 @@ CLASS zcl_aib_user_admin_tools DEFINITION PUBLIC FINAL CREATE PUBLIC.
       BEGIN OF tools,
         create_role TYPE zaib_tool-source VALUE 'CREATE_ROLE',
         create_user TYPE zaib_tool-source VALUE 'CREATE_USER',
+        assign_role TYPE zaib_tool-source VALUE 'ASSIGN_ROLE',
         delete_role TYPE zaib_tool-source VALUE 'DELETE_ROLE',
         delete_user TYPE zaib_tool-source VALUE 'DELETE_USER',
       END OF tools.
@@ -35,6 +36,8 @@ CLASS zcl_aib_user_admin_tools IMPLEMENTATION.
         me->tool = NEW lcl_create_role( api ).
       WHEN tools-create_user.
         me->tool = NEW lcl_create_user( api ).
+      WHEN tools-assign_role.
+        me->tool = NEW lcl_assign_role( api ).
       WHEN tools-delete_role.
         me->tool = NEW lcl_delete_role( api ).
       WHEN tools-delete_user.

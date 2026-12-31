@@ -1,5 +1,6 @@
 # Creates two test users for the demo tool and deletes a third one, for the VS Code extension "REST Client" (humao.rest-client).
 # Requests 2 to 5, 8 and 9 create real roles and users in the client of AIB_URL, 13 and 14 delete the ones from 8 and 9.
+# Requests 15 and 16 create a role that stays and give it to user ZAIB_C.
 # Send them one by one.
 # Copy .env.example to .env in this folder and fill it. Git ignores .env.
 # The extension does not check the server certificate. Use it only for test systems.
@@ -7,9 +8,9 @@
 @url = {{$dotenv AIB_URL}}
 @version = 2026-07-28
 
-### 1. Tools of this user: expects the four user_admin tools
+### 1. Tools of this user: expects the five user_admin tools
 # @no-cookie-jar
-# expect result.tools[].name = ["user_admin_create_role","user_admin_create_user","user_admin_delete_role","user_admin_delete_user"]
+# expect result.tools[].name = ["user_admin_assign_role","user_admin_create_role","user_admin_create_user","user_admin_delete_role","user_admin_delete_user"]
 POST {{url}}
 Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
 Content-Type: application/json
@@ -524,6 +525,172 @@ Mcp-Name: user_admin_delete_role
     "name": "user_admin_delete_role",
     "arguments": {
       "name": "ZAIB_GEN_DELETE_ME"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 15. Role that may run the process DEMO_AGENT
+# @no-cookie-jar
+# test manual creates a role that stays
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 15,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_PROC_DEMO",
+      "description": "AI Bridge test: run process DEMO_AGENT",
+      "authorizations": [
+        {
+          "object": "ZAIB_PROC",
+          "fields": [
+            {
+              "field": "ZAIB_PNAM",
+              "values": [
+                "DEMO_AGENT"
+              ]
+            },
+            {
+              "field": "ACTVT",
+              "values": [
+                "16"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 16. User C gets this role too, ZAIB_GEN_DEMO_2000 stays
+# @no-cookie-jar
+# test manual changes a user that stays
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_assign_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 16,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_assign_role",
+    "arguments": {
+      "user": "ZAIB_C",
+      "role": "ZAIB_GEN_PROC_DEMO"
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 17. Must fail: activity 16 only for ZAIB_PROC
+# @no-cookie-jar
+# test manual the unit tests check this limit, the access point allows 10 calls per minute
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_create_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 17,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_create_role",
+    "arguments": {
+      "name": "ZAIB_GEN_FAIL",
+      "description": "Must not be created",
+      "authorizations": [
+        {
+          "object": "ZAIB_DEMO",
+          "fields": [
+            {
+              "field": "ZAIB_VKORG",
+              "values": [
+                "2000"
+              ]
+            },
+            {
+              "field": "ACTVT",
+              "values": [
+                "16"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "rest-client",
+        "version": "1"
+      },
+      "io.modelcontextprotocol/clientCapabilities": {}
+    }
+  }
+}
+
+### 18. Must fail: only roles with ZAIB_GEN_
+# @no-cookie-jar
+# test manual the unit tests check this limit, the access point allows 10 calls per minute
+POST {{url}}
+Authorization: Basic {{$dotenv AIB_USER_A}} {{$dotenv AIB_PASS_A}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: {{version}}
+Mcp-Method: tools/call
+Mcp-Name: user_admin_assign_role
+
+{
+  "jsonrpc": "2.0",
+  "id": 18,
+  "method": "tools/call",
+  "params": {
+    "name": "user_admin_assign_role",
+    "arguments": {
+      "user": "ZAIB_C",
+      "role": "SAP_ALL_ROLE"
     },
     "_meta": {
       "io.modelcontextprotocol/protocolVersion": "2026-07-28",

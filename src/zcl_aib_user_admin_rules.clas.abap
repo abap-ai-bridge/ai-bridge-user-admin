@@ -1,14 +1,19 @@
 "! Limits of the admin tools. They are code on purpose: no configuration and no authorization widens them.
-"! <ul><li>only users ZAIB_* and roles ZAIB_GEN_*, existing ones are never changed, only deleted</li>
+"! <ul><li>only users ZAIB_* and roles ZAIB_GEN_*. Existing roles are never changed, only deleted.
+"! Existing users can get one more role, nothing else in them changes</li>
+"! <li>nobody assigns a role to the own user</li>
 "! <li>deleting needs exactly one full name, never the caller and never a role that still has users</li>
 "! <li>only authorization objects ZAIB_*, only activity 03, no wildcards, never the toolset USER_ADMIN</li>
-"! <li>users end after 90 days at the latest</li>
+"! <li>one exception: ZAIB_PROC (run a process) has only activity 16, with full process names</li>
+"! <li>users and added roles end after 90 days at the latest</li>
 "! <li>never in a productive client</li></ul>
 CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
     CONSTANTS user_prefix TYPE string VALUE `ZAIB_`.
     CONSTANTS role_prefix TYPE string VALUE `ZAIB_GEN_`.
     CONSTANTS object_prefix TYPE string VALUE `ZAIB_`.
+    CONSTANTS process_object TYPE string VALUE `ZAIB_PROC`.
+    CONSTANTS activity_run TYPE string VALUE `16`.
     CONSTANTS toolset TYPE string VALUE `USER_ADMIN`.
     CONSTANTS max_days TYPE i VALUE 90.
     CONSTANTS default_days TYPE i VALUE 30.
@@ -24,6 +29,14 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
       IMPORTING args_json     TYPE string
                 today         TYPE d
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_user
+      RAISING   zcx_aib_tool.
+    "! One more role for an existing user
+    "! @parameter args_json | already checked against the input schema
+    METHODS read_assignment
+      IMPORTING args_json     TYPE string
+                today         TYPE d
+                caller        TYPE string
+      RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_new_assignment
       RAISING   zcx_aib_tool.
     "! Name of the role to delete
     METHODS read_role_to_delete
@@ -57,8 +70,13 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>tt_value
       RAISING   zcx_aib_tool.
     METHODS check_value
-      IMPORTING field TYPE string
-                value TYPE string
+      IMPORTING object TYPE string
+                field  TYPE string
+                value  TYPE string
+      RAISING   zcx_aib_tool.
+    METHODS read_days
+      IMPORTING args          TYPE REF TO zcl_aib_json
+      RETURNING VALUE(result) TYPE i
       RAISING   zcx_aib_tool.
     "! Every role may start the HTTP service of the MCP server, nothing else
     METHODS start_authorization
@@ -91,7 +109,6 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD read_user.
-    DATA days TYPE i.
     check_client( ).
     DATA(args) = parse( args_json ).
     DATA(name) = args->child( name = `name` )-value.
@@ -102,20 +119,7 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
     result-name = name.
     result-last_name = args->child( name = `lastName` )-value.
     result-type = COND #( WHEN args->child( name = `userType` )-value = `system` THEN 'B' ELSE 'A' ).
-
-    days = default_days.
-    DATA(days_node) = args->child( name = `validDays` ).
-    IF days_node-id <> 0.
-      " The length protects the conversion
-      IF strlen( days_node-value ) > 3 OR days_node-value CN `0123456789`.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
-      ENDIF.
-      days = days_node-value.
-      IF days < 1 OR days > max_days.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
-      ENDIF.
-    ENDIF.
-    result-valid_to = today + days.
+    result-valid_to = today + read_days( args ).
 
     LOOP AT args->children( args->child( name = `roles` )-id ) INTO DATA(role).
       check_name( name = role-value prefix = role_prefix max_length = 30 ).
@@ -124,6 +128,60 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
       ENDIF.
       APPEND role-value TO result-roles.
     ENDLOOP.
+  ENDMETHOD.
+
+  METHOD read_assignment.
+    check_client( ).
+    DATA(args) = parse( args_json ).
+    DATA(user) = args->child( name = `user` )-value.
+    DATA(role) = args->child( name = `role` )-value.
+    check_name( name = user prefix = user_prefix max_length = 12 ).
+    check_name( name = role prefix = role_prefix max_length = 30 ).
+    IF user = caller.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `You cannot assign a role to your own user.` ).
+    ENDIF.
+    IF api->user_exists( user ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |User { user } does not exist.| ).
+    ENDIF.
+    IF api->role_exists( role ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { role } does not exist.| ).
+    ENDIF.
+    LOOP AT api->get_assignments( user ) INTO DATA(existing).
+      " The SAP function takes the complete list of direct roles, so indirect ones would not be safe
+      IF existing-indirect = abap_true.
+        RAISE EXCEPTION NEW zcx_aib_tool(
+          message = |User { user } has roles from a composite role or from HR. Assign the role in SU01.| ).
+      ENDIF.
+      IF existing-role = role AND existing-valid_to >= today.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |User { user } already has role { role }.| ).
+      ENDIF.
+    ENDLOOP.
+    result-user = user.
+    result-role = role.
+    result-valid_to = today + read_days( args ).
+    DATA(user_end) = api->get_user_end( user ).
+    IF user_end IS NOT INITIAL AND user_end < today.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |User { user } is not valid any more.| ).
+    ENDIF.
+    IF user_end IS NOT INITIAL AND user_end < result-valid_to.
+      result-valid_to = user_end.
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD read_days.
+    result = default_days.
+    DATA(node) = args->child( name = `validDays` ).
+    IF node-id = 0.
+      RETURN.
+    ENDIF.
+    " The length protects the conversion
+    IF strlen( node-value ) > 3 OR node-value CN `0123456789`.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
+    ENDIF.
+    result = node-value.
+    IF result < 1 OR result > max_days.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD read_role_to_delete.
@@ -199,7 +257,7 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
       ENDIF.
       APPEND field TO seen.
       LOOP AT args->children( args->child( parent_id = entry-id name = `values` )-id ) INTO DATA(value).
-        check_value( field = field value = value-value ).
+        check_value( object = object field = field value = value-value ).
         APPEND VALUE #( auth_no = auth_no object = object field = field value = value-value ) TO result.
       ENDLOOP.
     ENDLOOP.
@@ -216,7 +274,14 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
       RAISE EXCEPTION NEW zcx_aib_tool(
         message = |{ field }: only single values in upper case, no * and no spaces around them.| ).
     ENDIF.
-    IF field = `ACTVT` AND value <> zif_aib_tool=>activity_read.
+    IF object = process_object.
+      IF field = `ACTVT` AND value <> activity_run.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |ACTVT: only { activity_run } (run) is allowed for { object }.| ).
+      ENDIF.
+      IF field <> `ACTVT` AND value CN name_chars.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |{ field }: full process names only, with A-Z, 0-9 and _.| ).
+      ENDIF.
+    ELSEIF field = `ACTVT` AND value <> zif_aib_tool=>activity_read.
       RAISE EXCEPTION NEW zcx_aib_tool( message = `ACTVT: only 03 (display) is allowed.` ).
     ENDIF.
     IF field = `ZAIB_TSET` AND value = toolset.

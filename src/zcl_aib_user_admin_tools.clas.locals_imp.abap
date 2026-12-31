@@ -29,7 +29,8 @@ CLASS lcl_create_role IMPLEMENTATION.
       `"description":{"type":"string","minLength":1,"maxLength":80,"description":"Short text of the role"},` &&
       `"authorizations":{"type":"array","maxItems":20,` &&
       `"description":"Leave it out for a role that may only call the server and sees no tool. ` &&
-      `Tools need object ZAIB_TOOL with ZAIB_TSET (toolset), ZAIB_TNAM (tool name in upper case) and ACTVT 03.",` &&
+      `Tools need object ZAIB_TOOL with ZAIB_TSET (toolset), ZAIB_TNAM (tool name in upper case) and ACTVT 03. ` &&
+      `Processes need object ZAIB_PROC with ZAIB_PNAM (process name) and ACTVT 16.",` &&
       `"items":{"type":"object","additionalProperties":false,"required":["object","fields"],"properties":{` &&
       `"object":{"type":"string","maxLength":10,"description":"Authorization object, starts with ZAIB_"},` &&
       `"fields":{"type":"array","minItems":1,"maxItems":10,"description":"All fields of the object",` &&
@@ -85,6 +86,43 @@ CLASS lcl_create_user IMPLEMENTATION.
     result-json = |\{"user":{ zcl_aib_json=>quote( |{ user-name }| ) },"created":true,| &&
                   |"validTo":"{ user-valid_to(4) }-{ user-valid_to+4(2) }-{ user-valid_to+6(2) }",| &&
                   |"nextStep":"The user has no password. An administrator sets it in transaction SU01."\}|.
+    result-row_count = 1.
+  ENDMETHOD.
+ENDCLASS.
+
+"! Adds one role to an existing user, the other roles stay. The SAP function commits on its own.
+CLASS lcl_assign_role DEFINITION INHERITING FROM lcl_tool FINAL.
+  PUBLIC SECTION.
+    METHODS zif_aib_tool~get_definition REDEFINITION.
+    METHODS zif_aib_tool~execute REDEFINITION.
+ENDCLASS.
+CLASS lcl_assign_role IMPLEMENTATION.
+  METHOD zif_aib_tool~get_definition.
+    result-activity = zif_aib_tool=>activity_create.
+    result-input_schema =
+      `{"type":"object","additionalProperties":false,"required":["user","role"],"properties":{` &&
+      `"user":{"type":"string","minLength":6,"maxLength":12,` &&
+      `"description":"Existing user in upper case, starts with ZAIB_"},` &&
+      `"role":{"type":"string","minLength":10,"maxLength":30,` &&
+      `"description":"Existing role in upper case, starts with ZAIB_GEN_"},` &&
+      |"validDays":\{"type":"integer","description":"1 to { zcl_aib_user_admin_rules=>max_days }, | &&
+      |default { zcl_aib_user_admin_rules=>default_days }, never longer than the user"\}\}\}|.
+    result-output_schema =
+      `{"type":"object","required":["user","role","assigned","validTo"],"properties":{` &&
+      `"user":{"type":"string"},"role":{"type":"string"},"assigned":{"type":"boolean"},` &&
+      `"validTo":{"type":"string"}}}`.
+  ENDMETHOD.
+
+  METHOD zif_aib_tool~execute.
+    DATA(assignment) = NEW zcl_aib_user_admin_rules( api )->read_assignment(
+      args_json = request-args_json
+      today     = cl_abap_context_info=>get_system_date( )
+      caller    = |{ sy-uname }| ).
+    api->assign_role( assignment ).
+    DATA(valid_to) = assignment-valid_to.
+    result-json = |\{"user":{ zcl_aib_json=>quote( |{ assignment-user }| ) },| &&
+                  |"role":{ zcl_aib_json=>quote( |{ assignment-role }| ) },"assigned":true,| &&
+                  |"validTo":"{ valid_to(4) }-{ valid_to+4(2) }-{ valid_to+6(2) }"\}|.
     result-row_count = 1.
   ENDMETHOD.
 ENDCLASS.
