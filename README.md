@@ -4,7 +4,7 @@ Tools for creating, assigning and deleting test users and roles from an AI clien
 
 **Not for production.** The package is made for prototyping in development and test systems. In a client with the role *Production* the tools refuse to work.
 
-**Status:** limits and tools are tested with a double. Creating and deleting real roles and users has worked on ABAP Platform 2023, assigning a role has not run there yet.
+**Status:** limits and tools are tested with a double. Creating and deleting real roles and users and assigning a role have worked on ABAP Platform 2023. All repositories: [overview](https://github.com/abap-ai-bridge/ai-bridge-base#repositories).
 
 | Tool | What it does |
 | --- | --- |
