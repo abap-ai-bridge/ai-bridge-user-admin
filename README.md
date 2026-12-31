@@ -28,7 +28,8 @@ They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization wi
 - Nobody deletes their own user, and a role that still has users stays.
 - The delete tools accept every user `ZAIB_*` and every role `ZAIB_GEN_*`, also one that somebody created by hand.
 - A role gets the start of the HTTP service `ZAIB_MCP` and authorization objects `ZAIB_*`, only with activity 03, only single values, no `*`, and never the toolset `USER_ADMIN`.
-- One exception: `ZAIB_PROC` gets only activity 16 (run a process), with full process names. Runs of such a process can cost money at the provider of the language model.
+- Exception to run processes: `ZAIB_PROC` gets only activity 16, with full process names. Runs of such a process can cost money at the provider of the language model.
+- Exception for users of the maintenance app: activity 02 for `ZAIB_ACC` (access points), `ZAIB_CONN` (connections) and `ZAIB_TOOL` (toolsets), and 03, 05 and 95 for `ZAIB_LOCK` (display, lock, unlock). Only full names, so nobody maintains everything, and never a name that starts with `USER_ADMIN`. Such a user really changes the named objects.
 - No password: the user is created without one and cannot log on. An administrator sets it in `SU01`.
 - A user is valid for 30 days, at most 90.
 

@@ -30,7 +30,9 @@ CLASS lcl_create_role IMPLEMENTATION.
       `"authorizations":{"type":"array","maxItems":20,` &&
       `"description":"Leave it out for a role that may only call the server and sees no tool. ` &&
       `Tools need object ZAIB_TOOL with ZAIB_TSET (toolset), ZAIB_TNAM (tool name in upper case) and ACTVT 03. ` &&
-      `Processes need object ZAIB_PROC with ZAIB_PNAM (process name) and ACTVT 16.",` &&
+      `Processes need object ZAIB_PROC with ZAIB_PNAM (process name) and ACTVT 16. ` &&
+      `The maintenance app needs ACTVT 02 of ZAIB_TOOL (toolset), ZAIB_ACC (access point) or ZAIB_CONN (connection), ` &&
+      `locks need ZAIB_LOCK with 03 display, 05 lock, 95 unlock. Only full names.",` &&
       `"items":{"type":"object","additionalProperties":false,"required":["object","fields"],"properties":{` &&
       `"object":{"type":"string","maxLength":10,"description":"Authorization object, starts with ZAIB_"},` &&
       `"fields":{"type":"array","minItems":1,"maxItems":10,"description":"All fields of the object",` &&

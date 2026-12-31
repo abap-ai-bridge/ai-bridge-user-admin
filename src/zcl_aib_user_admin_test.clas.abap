@@ -45,6 +45,8 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     METHODS display_only FOR TESTING.
     METHODS role_for_process FOR TESTING.
     METHODS process_limits FOR TESTING.
+    METHODS role_for_maintenance FOR TESTING.
+    METHODS maintenance_limits FOR TESTING.
     METHODS no_wildcards FOR TESTING.
     METHODS admin_cannot_be_granted FOR TESTING.
     METHODS fields_must_be_complete FOR TESTING.
@@ -83,6 +85,12 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
         result = VALUE #( ( `ZAIB_VKORG` ) ( `ACTVT` ) ).
       WHEN `ZAIB_PROC`.
         result = VALUE #( ( `ACTVT` ) ( `ZAIB_PNAM` ) ).
+      WHEN `ZAIB_ACC`.
+        result = VALUE #( ( `ACTVT` ) ( `ZAIB_ANAM` ) ).
+      WHEN `ZAIB_CONN`.
+        result = VALUE #( ( `ACTVT` ) ( `ZAIB_CNAM` ) ).
+      WHEN `ZAIB_LOCK`.
+        result = VALUE #( ( `ACTVT` ) ( `ZAIB_LKIN` ) ( `ZAIB_LNAM` ) ).
     ENDCASE.
   ENDMETHOD.
   METHOD zif_aib_user_admin_api~role_exists.
@@ -219,6 +227,46 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     ENDLOOP.
     assert_role_rejected( authorizations = `{"object":"ZAIB_PROC","fields":[{"field":"ACTVT","values":["16"]}]}`
                           text = `ZAIB_PNAM is missing` ).
+  ENDMETHOD.
+  METHOD role_for_maintenance.
+    cl_abap_unit_assert=>assert_equals(
+      act = role_with( `{"object":"ZAIB_ACC","fields":[{"field":"ZAIB_ANAM","values":["TEST_1"]},` &&
+                       `{"field":"ACTVT","values":["02"]}]},` &&
+                       `{"object":"ZAIB_CONN","fields":[{"field":"ZAIB_CNAM","values":["TEST_1"]},` &&
+                       `{"field":"ACTVT","values":["02"]}]},` &&
+                       `{"object":"ZAIB_TOOL","fields":[{"field":"ZAIB_TSET","values":["TEST"]},` &&
+                       `{"field":"ZAIB_TNAM","values":["TEST_ORDERS"]},{"field":"ACTVT","values":["02"]}]},` &&
+                       `{"object":"ZAIB_LOCK","fields":[{"field":"ZAIB_LKIN","values":["A"]},` &&
+                       `{"field":"ZAIB_LNAM","values":["TEST_1"]},{"field":"ACTVT","values":["03","05","95"]}]}` )
+      exp = `{"role":"ZAIB_GEN_X","created":true}` ).
+    cl_abap_unit_assert=>assert_equals( act = lines( new_role-values ) exp = 15 ).
+  ENDMETHOD.
+  METHOD maintenance_limits.
+    LOOP AT VALUE string_table( ( `01` ) ( `03` ) ( `06` ) ) INTO DATA(activity).
+      assert_role_rejected( authorizations = `{"object":"ZAIB_ACC","fields":[{"field":"ZAIB_ANAM","values":["TEST_1"]},` &&
+                                             `{"field":"ACTVT","values":["` && activity && `"]}]}`
+                            text = `only 02` ).
+    ENDLOOP.
+    assert_role_rejected( authorizations = `{"object":"ZAIB_LOCK","fields":[{"field":"ZAIB_LKIN","values":["A"]},` &&
+                                           `{"field":"ZAIB_LNAM","values":["TEST_1"]},{"field":"ACTVT","values":["02"]}]}`
+                          text = `only 03, 05, 95` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_TOOL","fields":[{"field":"ZAIB_TSET","values":["TEST"]},` &&
+                                           `{"field":"ZAIB_TNAM","values":["X"]},{"field":"ACTVT","values":["01"]}]}`
+                          text = `only 03, 02` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_CONN","fields":[{"field":"ZAIB_CNAM","values":["TEST*"]},` &&
+                                           `{"field":"ACTVT","values":["02"]}]}`
+                          text = `only single values` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_CONN","fields":[{"field":"ZAIB_CNAM","values":["TEST+"]},` &&
+                                           `{"field":"ACTVT","values":["02"]}]}`
+                          text = `full names only` ).
+    " Nobody opens or unlocks this package with a role of this tool
+    assert_role_rejected( authorizations = `{"object":"ZAIB_ACC","fields":[{"field":"ZAIB_ANAM","values":["USER_ADMIN"]},` &&
+                                           `{"field":"ACTVT","values":["02"]}]}`
+                          text = `cannot be granted` ).
+    assert_role_rejected( authorizations = `{"object":"ZAIB_LOCK","fields":[{"field":"ZAIB_LKIN","values":["T"]},` &&
+                                           `{"field":"ZAIB_LNAM","values":["USER_ADMIN_CREATE_ROLE"]},` &&
+                                           `{"field":"ACTVT","values":["95"]}]}`
+                          text = `cannot be granted` ).
   ENDMETHOD.
   METHOD no_wildcards.
     assert_role_rejected( authorizations = `{"object":"ZAIB_DEMO","fields":[{"field":"ZAIB_VKORG","values":["2*"]},` &&
