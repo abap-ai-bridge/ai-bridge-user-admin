@@ -15,12 +15,15 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
       values      TYPE tt_value,
     END OF ty_role,
     tt_role_name TYPE STANDARD TABLE OF string WITH EMPTY KEY,
+    ty_password_type TYPE c LENGTH 1,
+    ty_password TYPE c LENGTH 40,
     BEGIN OF ty_user,
       name      TYPE c LENGTH 12,
       last_name TYPE c LENGTH 40,
       type      TYPE c LENGTH 1,
       valid_to  TYPE d,
       roles     TYPE tt_role_name,
+      password_type TYPE ty_password_type,
     END OF ty_user,
     BEGIN OF ty_assignment,
       role       TYPE c LENGTH 30,
@@ -34,6 +37,12 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
       role     TYPE c LENGTH 30,
       valid_to TYPE d,
     END OF ty_new_assignment.
+  CONSTANTS:
+    BEGIN OF password_type,
+      none       TYPE ty_password_type VALUE ' ', " no logon with a password
+      initial    TYPE ty_password_type VALUE 'I', " must be changed at the first logon
+      productive TYPE ty_password_type VALUE 'P', " can be used at once, for automatic tests
+    END OF password_type.
   METHODS is_productive
     RETURNING VALUE(result) TYPE abap_bool.
   "! Fields of an authorization object, empty if it does not exist
@@ -72,8 +81,10 @@ INTERFACE zif_aib_user_admin_api PUBLIC.
   METHODS create_role
     IMPORTING role TYPE ty_role
     RAISING   zcx_aib_tool.
-  "! New user without password
+  "! New user. The system generates the password, nobody can choose one
+  "! @parameter password | only here, it is stored nowhere. Empty without password
   METHODS create_user
-    IMPORTING user TYPE ty_user
+    IMPORTING user            TYPE ty_user
+    RETURNING VALUE(password) TYPE ty_password
     RAISING   zcx_aib_tool.
 ENDINTERFACE.

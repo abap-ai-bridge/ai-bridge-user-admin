@@ -20,7 +20,7 @@ CLASS zcl_aib_user_admin_setup IMPLEMENTATION.
       description = 'Creates a new role ZAIB_GEN_* to use tools or to run processes of the AI Bridge.' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_create_user' toolset = 'USER_ADMIN' status = 'R'
       class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-create_user
-      description = 'Creates a new user ZAIB_* without password and assigns existing roles ZAIB_GEN_*.' ) ).
+      description = 'Creates a new user ZAIB_* with existing roles ZAIB_GEN_*, on request with a generated password.' ) ).
     MODIFY zaib_tool FROM @( VALUE #( tool_name = 'user_admin_assign_role' toolset = 'USER_ADMIN' status = 'R'
       class_name = 'ZCL_AIB_USER_ADMIN_TOOLS' source = zcl_aib_user_admin_tools=>tools-assign_role
       description = 'Adds one existing role ZAIB_GEN_* to an existing user ZAIB_*. The other roles stay.' ) ).

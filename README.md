@@ -9,7 +9,7 @@ Tools for creating, assigning and deleting test users and roles from an AI clien
 | Tool | What it does |
 | --- | --- |
 | `user_admin_create_role` | creates a role `ZAIB_GEN_*` with generated profile |
-| `user_admin_create_user` | creates a user `ZAIB_*` with existing roles `ZAIB_GEN_*` |
+| `user_admin_create_user` | creates a user `ZAIB_*` with existing roles `ZAIB_GEN_*`, on request with a generated password |
 | `user_admin_assign_role` | adds one existing role `ZAIB_GEN_*` to an existing user `ZAIB_*` |
 | `user_admin_delete_user` | deletes one user `ZAIB_*` |
 | `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more |
@@ -28,11 +28,14 @@ They are in `ZCL_AIB_USER_ADMIN_RULES`, no configuration and no authorization wi
 - Nobody deletes their own user, and a role that still has users stays.
 - The delete tools accept every user `ZAIB_*` and every role `ZAIB_GEN_*`, also one that somebody created by hand.
 - A role gets the start of the HTTP service `ZAIB_MCP` and authorization objects `ZAIB_*`, only with activity 03, only single values, no `*`, and never the toolset `USER_ADMIN`.
-- One exception: `ZAIB_PROC` gets only activity 16 (run a process), with full process names. Runs of such a process can cost money at the provider of the language model.
-- No password: the user is created without one and cannot log on. An administrator sets it in `SU01`.
+- Exception to run processes: `ZAIB_PROC` gets only activity 16, with full process names. Runs of such a process can cost money at the provider of the language model.
+- Exception for users of the maintenance app: activity 02 for `ZAIB_ACC` (access points), `ZAIB_CONN` (connections) and `ZAIB_TOOL` (toolsets), and 03, 05 and 95 for `ZAIB_LOCK` (display, lock, unlock). Only full names, so nobody maintains everything, and never a name that starts with `USER_ADMIN`. Such a user really changes the named objects.
+- Without `passwordType` a new user has no password and cannot log on until an administrator sets one in `SU01`.
+- `passwordType` `initial` or `productive` lets the system generate a password by its own rules. An initial one must be changed at the first logon, a productive one works at once, for example for automatic browser tests. Nobody can choose the password, and no tool changes the password of an existing user.
+- The generated password is only in the answer. `ZAIB_AUDIT` does not store it, but the AI client and its model see it, and it can stay in the chat history. Use it only for test users.
 - A user is valid for 30 days, at most 90.
 
-The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activity 03, 01 to create and assign and 06 to delete, and the usual SAP authorizations for users and roles. Every call is in `ZAIB_AUDIT`.
+The caller needs `ZAIB_TOOL` for toolset `USER_ADMIN` with activity 03, 01 to create and assign and 06 to delete, and the usual SAP authorizations for users and roles, for a productive password also `S_USER_GRP` with activity `PP`. Every call is in `ZAIB_AUDIT`.
 
 The SAP functions for roles and users commit on their own. If a role fails half way, the tool deletes the role it has just created, which needs the authorization to delete roles. If it cannot, the error text says so. The same applies to a user whose roles or profiles are not completely assigned: the tool deletes the user it has just created, which needs the authorization to delete users.
 
