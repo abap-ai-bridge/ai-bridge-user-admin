@@ -31,6 +31,16 @@ CLASS zcl_aib_user_admin_sap DEFINITION PUBLIC FINAL CREATE PUBLIC.
     METHODS check_assignment
       IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
       RAISING   zcx_aib_tool.
+    "! Authorization to set a password that need not be changed, own activity in SAP
+    METHODS check_productive_allowed
+      RAISING zcx_aib_tool.
+    METHODS generate_password
+      RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_password
+      RAISING   zcx_aib_tool.
+    "! Reads back whether SAP has saved the password as initial or as productive
+    METHODS check_password
+      IMPORTING user TYPE zif_aib_user_admin_api=>ty_user
+      RAISING   zcx_aib_tool.
     "! Only for the user that the same call has just created
     METHODS delete_new_user
       IMPORTING name          TYPE zif_aib_user_admin_api=>ty_user-name
@@ -270,14 +280,24 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
 
   METHOD zif_aib_user_admin_api~create_user.
     DATA return TYPE bapirettab.
-    " CODVN X: password deactivated. No logon until an administrator sets one.
-    DATA(logon) = VALUE bapilogond( gltgv = sy-datum gltgb = user-valid_to ustyp = user-type codvn = 'X' ).
+    DATA(logon) = VALUE bapilogond( gltgv = sy-datum gltgb = user-valid_to ustyp = user-type ).
+    IF user-password_type = zif_aib_user_admin_api=>password_type-productive.
+      check_productive_allowed( ).
+    ENDIF.
+    IF user-password_type = zif_aib_user_admin_api=>password_type-none.
+      logon-codvn = 'X'. " password deactivated. No logon until an administrator sets one.
+    ELSE.
+      password = generate_password( ).
+    ENDIF.
     CALL FUNCTION 'BAPI_USER_CREATE1'
       EXPORTING
         username  = CONV bapibname-bapibname( user-name )
         logondata = logon
-        password  = VALUE bapipwd( )
+        password  = VALUE bapipwd( bapipwd = password )
         address   = VALUE bapiaddr3( lastname = user-last_name )
+        " The password counts as chosen by the user. Only works for a new user.
+        self_register = CONV bapiflag-bapiflag( COND #(
+          WHEN user-password_type = zif_aib_user_admin_api=>password_type-productive THEN 'X' ) )
       TABLES
         return    = return.
     raise_errors( messages = return prefix = `User not created: ` ).
@@ -287,6 +307,7 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
 
     " The user is committed now. Whatever fails below must not leave a user without roles behind.
     TRY.
+        check_password( user ).
         assign_roles( user ).
         check_assignment( user ).
       CATCH cx_root INTO DATA(error).
@@ -296,6 +317,47 @@ CLASS zcl_aib_user_admin_sap IMPLEMENTATION.
         ENDIF.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |User not created: { reason }| previous = error ).
     ENDTRY.
+  ENDMETHOD.
+
+  METHOD check_productive_allowed.
+    AUTHORITY-CHECK OBJECT 'S_USER_GRP'
+      ID 'CLASS' DUMMY
+      ID 'ACTVT' FIELD 'PP'.
+    IF sy-subrc <> 0.
+      RAISE EXCEPTION NEW zcx_aib_tool(
+        message = `User not created: you may not set productive passwords (S_USER_GRP, activity PP).` ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD generate_password.
+    " Follows the password rules of the system
+    CALL FUNCTION 'RSEC_GENERATE_PASSWORD'
+      EXPORTING
+        output_length = 20
+      IMPORTING
+        output        = result
+      EXCEPTIONS
+        OTHERS        = 1.
+    IF sy-subrc <> 0 OR result IS INITIAL.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `User not created: the system generated no password.` ).
+    ENDIF.
+  ENDMETHOD.
+
+  METHOD check_password.
+    IF user-password_type = zif_aib_user_admin_api=>password_type-none.
+      RETURN.
+    ENDIF.
+    DATA user_name TYPE usr02-bname.
+    user_name = user-name.
+    " LTIME is only filled for a password that need not be changed
+    SELECT SINGLE codvn, ltime FROM usr02 WHERE bname = @user_name INTO @DATA(saved).
+    IF saved-codvn IS INITIAL OR saved-codvn = 'X'.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `the password was not saved.` ).
+    ENDIF.
+    IF xsdbool( saved-ltime IS NOT INITIAL )
+        <> xsdbool( user-password_type = zif_aib_user_admin_api=>password_type-productive ).
+      RAISE EXCEPTION NEW zcx_aib_tool( message = `the password has the wrong status.` ).
+    ENDIF.
   ENDMETHOD.
 
   METHOD assign_roles.

@@ -55,6 +55,8 @@ CLASS zcl_aib_user_admin_test DEFINITION PUBLIC FINAL CREATE PUBLIC FOR TESTING 
     METHODS user_needs_generated_role FOR TESTING.
     METHODS validity_is_limited FOR TESTING.
     METHODS no_password_input FOR TESTING.
+    METHODS no_password_by_default FOR TESTING.
+    METHODS generated_password FOR TESTING.
     METHODS never_in_production FOR TESTING.
     METHODS assigns_one_role FOR TESTING.
     METHODS assign_needs_exact_names FOR TESTING.
@@ -104,6 +106,9 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   ENDMETHOD.
   METHOD zif_aib_user_admin_api~create_user.
     new_user = user.
+    IF user-password_type <> zif_aib_user_admin_api=>password_type-none.
+      password = 'Se"cret1'.
+    ENDIF.
   ENDMETHOD.
 
   METHOD zif_aib_user_admin_api~get_user_end.
@@ -326,6 +331,27 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   METHOD no_password_input.
     DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"password":"x"}` ).
     cl_abap_unit_assert=>assert_equals( act = answer exp = `ERROR password is unknown.` ).
+  ENDMETHOD.
+  METHOD no_password_by_default.
+    LOOP AT VALUE string_table( ( `` ) ( `,"passwordType":"none"` ) ) INTO DATA(type).
+      DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"]` && type && `}` ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( answer CS `has no password` ) msg = answer ).
+      cl_abap_unit_assert=>assert_false( act = xsdbool( answer CS `"password"` ) msg = answer ).
+      cl_abap_unit_assert=>assert_equals( act = new_user-password_type exp = zif_aib_user_admin_api=>password_type-none ).
+    ENDLOOP.
+  ENDMETHOD.
+  METHOD generated_password.
+    DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"passwordType":"productive"}` ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CS `"password":"Se\"cret1"` ) msg = answer ).
+    cl_abap_unit_assert=>assert_equals( act = new_user-password_type
+                                        exp = zif_aib_user_admin_api=>password_type-productive ).
+    answer = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"passwordType":"initial"}` ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CS `first logon` ) msg = answer ).
+    cl_abap_unit_assert=>assert_equals( act = new_user-password_type exp = zif_aib_user_admin_api=>password_type-initial ).
+    CLEAR new_user.
+    answer = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"passwordType":"secret"}` ).
+    cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = answer ).
+    cl_abap_unit_assert=>assert_initial( new_user ).
   ENDMETHOD.
   METHOD never_in_production.
     productive = abap_true.

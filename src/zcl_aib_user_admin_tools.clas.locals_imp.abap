@@ -53,8 +53,8 @@ CLASS lcl_create_role IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
-"! Creates a user without password. Neither the model nor the audit ever sees a password,
-"! an administrator sets it in SU01.
+"! Creates a user, on request with a password. The password is never an input, because the audit stores the input.
+"! It is only in the answer, so the client and its model see it once. The audit does not store answers.
 "! The SAP functions behind it commit on their own. The audit entry is committed before.
 CLASS lcl_create_user DEFINITION INHERITING FROM lcl_tool FINAL.
   PUBLIC SECTION.
@@ -74,9 +74,13 @@ CLASS lcl_create_user IMPLEMENTATION.
       `"userType":{"type":"string","enum":["dialog","system"],` &&
       `"description":"dialog (default) for people, system for tests and technical access"},` &&
       |"validDays":\{"type":"integer","description":"1 to { zcl_aib_user_admin_rules=>max_days }, | &&
-      |default { zcl_aib_user_admin_rules=>default_days }"\}\}\}|.
+      |default { zcl_aib_user_admin_rules=>default_days }"\},| &&
+      `"passwordType":{"type":"string","enum":["none","initial","productive"],` &&
+      `"description":"none (default): no logon with a password. initial: generated, must be changed at the first logon. ` &&
+      `productive: generated, works at once, for automatic tests. The answer shows it once."}}}`.
     result-output_schema =
       `{"type":"object","required":["user","created","validTo","nextStep"],"properties":{` &&
+      `"password":{"type":"string"},` &&
       `"user":{"type":"string"},"created":{"type":"boolean"},"validTo":{"type":"string"},` &&
       `"nextStep":{"type":"string"}}}`.
   ENDMETHOD.
@@ -84,10 +88,18 @@ CLASS lcl_create_user IMPLEMENTATION.
   METHOD zif_aib_tool~execute.
     DATA(user) = NEW zcl_aib_user_admin_rules( api )->read_user( args_json = request-args_json
                                                              today     = cl_abap_context_info=>get_system_date( ) ).
-    api->create_user( user ).
+    DATA(password) = api->create_user( user ).
+    DATA(next_step) = SWITCH string( user-password_type
+      WHEN zif_aib_user_admin_api=>password_type-initial
+      THEN `Store the password safely, it is not shown again. The user must change it at the first logon.`
+      WHEN zif_aib_user_admin_api=>password_type-productive
+      THEN `Store the password safely, it is not shown again.`
+      ELSE `The user has no password. An administrator sets it in transaction SU01.` ).
     result-json = |\{"user":{ zcl_aib_json=>quote( |{ user-name }| ) },"created":true,| &&
                   |"validTo":"{ user-valid_to(4) }-{ user-valid_to+4(2) }-{ user-valid_to+6(2) }",| &&
-                  |"nextStep":"The user has no password. An administrator sets it in transaction SU01."\}|.
+                  COND string( WHEN password IS NOT INITIAL
+                               THEN |"password":{ zcl_aib_json=>quote( |{ password }| ) },| ) &&
+                  |"nextStep":{ zcl_aib_json=>quote( next_step ) }\}|.
     result-row_count = 1.
   ENDMETHOD.
 ENDCLASS.
