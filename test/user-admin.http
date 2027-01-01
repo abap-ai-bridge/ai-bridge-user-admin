@@ -1,4 +1,5 @@
 # Creates two test users for the demo tool and deletes a third one, for the VS Code extension "REST Client" (humao.rest-client).
+# The demo tool and the authorization object ZAIB_DEMO come from the repository ai-bridge-demo.
 # Requests 2 to 5, 8 and 9 create real roles and users in the client of AIB_URL, 13 and 14 delete the ones from 8 and 9.
 # Requests 15 and 16 create a role that stays and give it to user ZAIB_C.
 # Send them one by one.
