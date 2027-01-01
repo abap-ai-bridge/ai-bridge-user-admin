@@ -11,6 +11,35 @@
 "! <li>never in a productive client</li></ul>
 CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    "! Input of the tools. A field here is a field for the AI client: LAST_NAME is lastName
+    TYPES:
+      BEGIN OF ty_field_input,
+        field  TYPE c LENGTH 10,
+        values TYPE STANDARD TABLE OF zif_aib_user_admin_api=>ty_value-value WITH EMPTY KEY,
+      END OF ty_field_input,
+      BEGIN OF ty_authorization_input,
+        object TYPE c LENGTH 10,
+        fields TYPE STANDARD TABLE OF ty_field_input WITH EMPTY KEY,
+      END OF ty_authorization_input,
+      BEGIN OF ty_role_input,
+        name           TYPE c LENGTH 30,
+        description    TYPE c LENGTH 80,
+        authorizations TYPE STANDARD TABLE OF ty_authorization_input WITH EMPTY KEY,
+      END OF ty_role_input,
+      ty_role_name TYPE c LENGTH 30,
+      BEGIN OF ty_user_input,
+        name          TYPE c LENGTH 12,
+        last_name     TYPE c LENGTH 40,
+        roles         TYPE STANDARD TABLE OF ty_role_name WITH EMPTY KEY,
+        user_type     TYPE string,
+        valid_days    TYPE i,
+        password_type TYPE string,
+      END OF ty_user_input,
+      BEGIN OF ty_assignment_input,
+        user       TYPE c LENGTH 12,
+        role       TYPE c LENGTH 30,
+        valid_days TYPE i,
+      END OF ty_assignment_input.
     CONSTANTS user_prefix TYPE string VALUE `ZAIB_`.
     CONSTANTS role_prefix TYPE string VALUE `ZAIB_GEN_`.
     CONSTANTS object_prefix TYPE string VALUE `ZAIB_`.
@@ -24,43 +53,32 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
     CONSTANTS default_days TYPE i VALUE 30.
     METHODS constructor
       IMPORTING api TYPE REF TO zif_aib_user_admin_api.
-    "! @parameter args_json | already checked against the input schema
     METHODS read_role
-      IMPORTING args_json     TYPE string
+      IMPORTING input         TYPE ty_role_input
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_role
       RAISING   zcx_aib_tool.
-    "! @parameter args_json | already checked against the input schema
     METHODS read_user
-      IMPORTING args_json     TYPE string
+      IMPORTING input         TYPE ty_user_input
                 today         TYPE d
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_user
       RAISING   zcx_aib_tool.
     "! One more role for an existing user
-    "! @parameter args_json | already checked against the input schema
     METHODS read_assignment
-      IMPORTING args_json     TYPE string
+      IMPORTING input         TYPE ty_assignment_input
                 today         TYPE d
                 caller        TYPE string
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>ty_new_assignment
       RAISING   zcx_aib_tool.
-    "! Name of the role to delete
-    METHODS read_role_to_delete
-      IMPORTING args_json     TYPE string
-      RETURNING VALUE(result) TYPE string
+    METHODS check_role_to_delete
+      IMPORTING name TYPE string
       RAISING   zcx_aib_tool.
-    "! Name of the user to delete
-    METHODS read_user_to_delete
-      IMPORTING args_json     TYPE string
-                caller        TYPE string
-      RETURNING VALUE(result) TYPE string
+    METHODS check_user_to_delete
+      IMPORTING name   TYPE string
+                caller TYPE string
       RAISING   zcx_aib_tool.
   PRIVATE SECTION.
     CONSTANTS name_chars TYPE string VALUE `ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_`.
     DATA api TYPE REF TO zif_aib_user_admin_api.
-    METHODS parse
-      IMPORTING args_json     TYPE string
-      RETURNING VALUE(result) TYPE REF TO zcl_aib_json
-      RAISING   zcx_aib_tool.
     METHODS check_client
       RAISING zcx_aib_tool.
     METHODS check_name
@@ -69,8 +87,7 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 max_length TYPE i
       RAISING   zcx_aib_tool.
     METHODS read_authorization
-      IMPORTING args          TYPE REF TO zcl_aib_json
-                id            TYPE i
+      IMPORTING authorization TYPE ty_authorization_input
                 auth_no       TYPE i
       RETURNING VALUE(result) TYPE zif_aib_user_admin_api=>tt_value
       RAISING   zcx_aib_tool.
@@ -83,9 +100,8 @@ CLASS zcl_aib_user_admin_rules DEFINITION PUBLIC FINAL CREATE PUBLIC.
                 field  TYPE string
                 value  TYPE string
       RAISING   zcx_aib_tool.
-    METHODS read_days
-      IMPORTING args          TYPE REF TO zcl_aib_json
-      RETURNING VALUE(result) TYPE i
+    METHODS check_days
+      IMPORTING days TYPE i
       RAISING   zcx_aib_tool.
     "! Every role may start the HTTP service of the MCP server, nothing else
     METHODS start_authorization
@@ -98,56 +114,52 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
 
   METHOD read_role.
     check_client( ).
-    DATA(args) = parse( args_json ).
-    DATA(name) = args->child( name = `name` )-value.
+    DATA(name) = |{ input-name }|.
     check_name( name = name prefix = role_prefix max_length = 30 ).
     IF api->role_exists( name ) = abap_true.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { name } exists. This tool only creates new roles.| ).
     ENDIF.
     result-name = name.
-    result-description = args->child( name = `description` )-value.
+    result-description = input-description.
     result-values = start_authorization( ).
     DATA(auth_no) = 1.
-    DATA(list) = args->child( name = `authorizations` ).
-    IF list-id <> 0.
-      LOOP AT args->children( list-id ) INTO DATA(entry).
-        auth_no = auth_no + 1.
-        APPEND LINES OF read_authorization( args = args id = entry-id auth_no = auth_no ) TO result-values.
-      ENDLOOP.
-    ENDIF.
+    LOOP AT input-authorizations INTO DATA(authorization).
+      auth_no = auth_no + 1.
+      APPEND LINES OF read_authorization( authorization = authorization auth_no = auth_no ) TO result-values.
+    ENDLOOP.
   ENDMETHOD.
 
   METHOD read_user.
     check_client( ).
-    DATA(args) = parse( args_json ).
-    DATA(name) = args->child( name = `name` )-value.
+    DATA(name) = |{ input-name }|.
     check_name( name = name prefix = user_prefix max_length = 12 ).
     IF api->user_exists( name ) = abap_true.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |User { name } exists. This tool only creates new users.| ).
     ENDIF.
     result-name = name.
-    result-last_name = args->child( name = `lastName` )-value.
-    result-type = COND #( WHEN args->child( name = `userType` )-value = `system` THEN 'B' ELSE 'A' ).
-    result-valid_to = today + read_days( args ).
-    result-password_type = SWITCH #( args->child( name = `passwordType` )-value
+    result-last_name = input-last_name.
+    result-type = COND #( WHEN input-user_type = `system` THEN 'B' ELSE 'A' ).
+    check_days( input-valid_days ).
+    result-valid_to = today + input-valid_days.
+    result-password_type = SWITCH #( input-password_type
       WHEN `initial`    THEN zif_aib_user_admin_api=>password_type-initial
       WHEN `productive` THEN zif_aib_user_admin_api=>password_type-productive
       ELSE zif_aib_user_admin_api=>password_type-none ).
 
-    LOOP AT args->children( args->child( name = `roles` )-id ) INTO DATA(role).
-      check_name( name = role-value prefix = role_prefix max_length = 30 ).
-      IF api->role_exists( role-value ) = abap_false.
-        RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { role-value } does not exist.| ).
+    LOOP AT input-roles INTO DATA(input_role).
+      DATA(role) = |{ input_role }|.
+      check_name( name = role prefix = role_prefix max_length = 30 ).
+      IF api->role_exists( role ) = abap_false.
+        RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { role } does not exist.| ).
       ENDIF.
-      APPEND role-value TO result-roles.
+      APPEND role TO result-roles.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD read_assignment.
     check_client( ).
-    DATA(args) = parse( args_json ).
-    DATA(user) = args->child( name = `user` )-value.
-    DATA(role) = args->child( name = `role` )-value.
+    DATA(user) = |{ input-user }|.
+    DATA(role) = |{ input-role }|.
     check_name( name = user prefix = user_prefix max_length = 12 ).
     check_name( name = role prefix = role_prefix max_length = 30 ).
     IF user = caller.
@@ -171,7 +183,8 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
     ENDLOOP.
     result-user = user.
     result-role = role.
-    result-valid_to = today + read_days( args ).
+    check_days( input-valid_days ).
+    result-valid_to = today + input-valid_days.
     DATA(user_end) = api->get_user_end( user ).
     IF user_end IS NOT INITIAL AND user_end < today.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |User { user } is not valid any more.| ).
@@ -181,54 +194,34 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
-  METHOD read_days.
-    result = default_days.
-    DATA(node) = args->child( name = `validDays` ).
-    IF node-id = 0.
-      RETURN.
-    ENDIF.
-    " The length protects the conversion
-    IF strlen( node-value ) > 3 OR node-value CN `0123456789`.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
-    ENDIF.
-    result = node-value.
-    IF result < 1 OR result > max_days.
+  METHOD check_days.
+    IF days < 1 OR days > max_days.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |validDays: a number from 1 to { max_days }.| ).
     ENDIF.
   ENDMETHOD.
 
-  METHOD read_role_to_delete.
+  METHOD check_role_to_delete.
     check_client( ).
-    result = parse( args_json )->child( name = `name` )-value.
-    check_name( name = result prefix = role_prefix max_length = 30 ).
-    IF api->role_exists( result ) = abap_false.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { result } does not exist.| ).
+    check_name( name = name prefix = role_prefix max_length = 30 ).
+    IF api->role_exists( name ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |Role { name } does not exist.| ).
     ENDIF.
-    DATA(users) = api->get_role_users( result ).
+    DATA(users) = api->get_role_users( name ).
     IF users IS NOT INITIAL.
       RAISE EXCEPTION NEW zcx_aib_tool(
-        message = |Role { result } still has { lines( users ) } user(s), first { users[ 1 ] }. Nothing deleted.| ).
+        message = |Role { name } still has { lines( users ) } user(s), first { users[ 1 ] }. Nothing deleted.| ).
     ENDIF.
   ENDMETHOD.
 
-  METHOD read_user_to_delete.
+  METHOD check_user_to_delete.
     check_client( ).
-    result = parse( args_json )->child( name = `name` )-value.
-    check_name( name = result prefix = user_prefix max_length = 12 ).
-    IF result = caller.
+    check_name( name = name prefix = user_prefix max_length = 12 ).
+    IF name = caller.
       RAISE EXCEPTION NEW zcx_aib_tool( message = `You cannot delete your own user.` ).
     ENDIF.
-    IF api->user_exists( result ) = abap_false.
-      RAISE EXCEPTION NEW zcx_aib_tool( message = |User { result } does not exist.| ).
+    IF api->user_exists( name ) = abap_false.
+      RAISE EXCEPTION NEW zcx_aib_tool( message = |User { name } does not exist.| ).
     ENDIF.
-  ENDMETHOD.
-
-  METHOD parse.
-    TRY.
-        result = zcl_aib_json=>parse_string( args_json ).
-      CATCH zcx_aib_json INTO DATA(error).
-        RAISE EXCEPTION NEW zcx_aib_tool( message = `The input is not a valid JSON object.` previous = error ).
-    ENDTRY.
   ENDMETHOD.
 
   METHOD check_client.
@@ -253,14 +246,14 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
 
   METHOD read_authorization.
     DATA seen TYPE zif_aib_user_admin_api=>tt_field.
-    DATA(object) = args->child( parent_id = id name = `object` )-value.
+    DATA(object) = |{ authorization-object }|.
     check_name( name = object prefix = object_prefix max_length = 10 ).
     DATA(fields) = api->get_fields( object ).
     IF fields IS INITIAL.
       RAISE EXCEPTION NEW zcx_aib_tool( message = |Authorization object { object } does not exist.| ).
     ENDIF.
-    LOOP AT args->children( args->child( parent_id = id name = `fields` )-id ) INTO DATA(entry).
-      DATA(field) = args->child( parent_id = entry-id name = `field` )-value.
+    LOOP AT authorization-fields INTO DATA(entry).
+      DATA(field) = |{ entry-field }|.
       IF NOT line_exists( fields[ table_line = field ] ).
         RAISE EXCEPTION NEW zcx_aib_tool( message = |{ object } has no field { field }. Fields: | &&
           concat_lines_of( table = fields sep = `, ` ) ).
@@ -269,9 +262,9 @@ CLASS zcl_aib_user_admin_rules IMPLEMENTATION.
         RAISE EXCEPTION NEW zcx_aib_tool( message = |{ object }: field { field } occurs twice.| ).
       ENDIF.
       APPEND field TO seen.
-      LOOP AT args->children( args->child( parent_id = entry-id name = `values` )-id ) INTO DATA(value).
-        check_value( object = object field = field value = value-value ).
-        APPEND VALUE #( auth_no = auth_no object = object field = field value = value-value ) TO result.
+      LOOP AT entry-values INTO DATA(value).
+        check_value( object = object field = field value = |{ value }| ).
+        APPEND VALUE #( auth_no = auth_no object = object field = field value = value ) TO result.
       ENDLOOP.
     ENDLOOP.
     " A field without a value would be open in PFCG
