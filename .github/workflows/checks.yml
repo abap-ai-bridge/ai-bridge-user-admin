@@ -1,5 +1,9 @@
 name: checks
-on: [push, pull_request]
+# Once for each change: a branch is checked as soon as it has a pull request
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -18,4 +22,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # A change can span several repositories. If one that this repository needs has an open pull request from a
+      # branch of the same name, check against that branch, otherwise against main.
+      - name: Load open pull requests of the same branch name
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          jq -r '.dependencies[] | select(.url // "" | contains("/abap-ai-bridge/")) | "\(.url) \(.folder)"' abaplint.json |
+          while read -r url folder; do
+            count=$(gh api -X GET "repos/abap-ai-bridge/${url##*/}/pulls" -f state=open -f "head=abap-ai-bridge:$BRANCH" --jq length)
+            if [ "$count" = 0 ]; then
+              echo "${url##*/}: main"
+              continue
+            fi
+            echo "${url##*/}: $BRANCH"
+            # abaplint prefers this folder to a clone of main
+            git clone -q --depth 1 --branch "$BRANCH" "$url" ".$folder"
+            if [ "${url##*/}" = ai-bridge-base ]; then
+              echo "AIB_BASE_REF=$BRANCH" >> "$GITHUB_ENV" # for the unit tests
+            fi
+          done
       - run: npm run ${{ matrix.script }}
