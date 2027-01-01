@@ -1,4 +1,5 @@
-"! One local class per tool. The limits are in ZCL_AIB_USER_ADMIN_RULES.
+"! What the tools have in common: one local class per tool, named after its SOURCE in ZAIB_TOOL.
+"! The limits are in ZCL_AIB_USER_ADMIN_RULES.
 CLASS lcl_tool DEFINITION ABSTRACT.
   PUBLIC SECTION.
     INTERFACES zif_aib_tool ABSTRACT METHODS get_definition execute.
@@ -13,6 +14,7 @@ CLASS lcl_tool IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = CREATE_ROLE
 "! Creates a role for users of the AI Bridge
 CLASS lcl_create_role DEFINITION INHERITING FROM lcl_tool FINAL.
   PUBLIC SECTION.
@@ -53,6 +55,7 @@ CLASS lcl_create_role IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = CREATE_USER
 "! Creates a user, on request with a password. The password is never an input, because the audit stores the input.
 "! It is only in the answer, so the client and its model see it once. The audit does not store answers.
 "! The SAP functions behind it commit on their own. The audit entry is committed before.
@@ -104,6 +107,7 @@ CLASS lcl_create_user IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = ASSIGN_ROLE
 "! Adds one role to an existing user, the other roles stay. The SAP function commits on its own.
 CLASS lcl_assign_role DEFINITION INHERITING FROM lcl_tool FINAL.
   PUBLIC SECTION.
@@ -141,6 +145,7 @@ CLASS lcl_assign_role IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = DELETE_ROLE
 "! Deletes one role ZAIB_GEN_*
 CLASS lcl_delete_role DEFINITION INHERITING FROM lcl_tool FINAL.
   PUBLIC SECTION.
@@ -167,6 +172,7 @@ CLASS lcl_delete_role IMPLEMENTATION.
   ENDMETHOD.
 ENDCLASS.
 
+"! SOURCE = DELETE_USER
 "! Deletes one user ZAIB_*
 CLASS lcl_delete_user DEFINITION INHERITING FROM lcl_tool FINAL.
   PUBLIC SECTION.

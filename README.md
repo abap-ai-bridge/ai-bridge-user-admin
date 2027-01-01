@@ -6,15 +6,15 @@ Tools for creating, assigning and deleting test users and roles from an AI clien
 
 **Status:** limits and tools are tested with a double. Creating and deleting real roles and users and assigning a role have worked on ABAP Platform 2023. All repositories: [overview](https://github.com/abap-ai-bridge/ai-bridge-base#repositories).
 
-| Tool | What it does |
-| --- | --- |
-| `user_admin_create_role` | creates a role `ZAIB_GEN_*` with generated profile |
-| `user_admin_create_user` | creates a user `ZAIB_*` with existing roles `ZAIB_GEN_*`, on request with a generated password |
-| `user_admin_assign_role` | adds one existing role `ZAIB_GEN_*` to an existing user `ZAIB_*` |
-| `user_admin_delete_user` | deletes one user `ZAIB_*` |
-| `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more |
+| Tool | What it does | `SOURCE` in `ZAIB_TOOL` | Local class |
+| --- | --- | --- | --- |
+| `user_admin_create_role` | creates a role `ZAIB_GEN_*` with generated profile | `CREATE_ROLE` | `lcl_create_role` |
+| `user_admin_create_user` | creates a user `ZAIB_*` with existing roles `ZAIB_GEN_*`, on request with a generated password | `CREATE_USER` | `lcl_create_user` |
+| `user_admin_assign_role` | adds one existing role `ZAIB_GEN_*` to an existing user `ZAIB_*` | `ASSIGN_ROLE` | `lcl_assign_role` |
+| `user_admin_delete_user` | deletes one user `ZAIB_*` | `DELETE_USER` | `lcl_delete_user` |
+| `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more | `DELETE_ROLE` | `lcl_delete_role` |
 
-All five are local classes in `ZCL_AIB_USER_ADMIN_TOOLS`, see [Tools with their own code](https://github.com/abap-ai-bridge/ai-bridge-base#tools-with-their-own-code).
+The local classes are in `ZCL_AIB_USER_ADMIN_TOOLS`, which is `CLASS_NAME` of all five. In ADT open it and choose the tab *Local Types*. [A tool with its own code](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/tool-with-own-code.md) explains the structure with a smaller example.
 
 ## Limits
 
