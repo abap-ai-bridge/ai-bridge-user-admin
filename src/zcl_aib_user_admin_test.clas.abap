@@ -315,14 +315,15 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     DATA(rules) = NEW zcl_aib_user_admin_rules( me ).
     TRY.
         cl_abap_unit_assert=>assert_equals(
-          act = rules->read_user( args_json = `{"name":"ZAIB_C","roles":[],"validDays":90}` today = '20260101' )-valid_to
+          act = rules->read_user( input = VALUE #( name = 'ZAIB_C' valid_days = 90 ) today = '20260101' )-valid_to
           exp = '20260401' ).
-        cl_abap_unit_assert=>assert_equals(
-          act = rules->read_user( args_json = `{"name":"ZAIB_C","roles":[]}` today = '20260101' )-valid_to
-          exp = '20260131' ).
       CATCH zcx_aib_tool INTO DATA(error).
         cl_abap_unit_assert=>fail( error->get_text( ) ).
     ENDTRY.
+    create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"]}` ).
+    DATA valid_to TYPE d.
+    valid_to = cl_abap_context_info=>get_system_date( ) + 30.
+    cl_abap_unit_assert=>assert_equals( act = new_user-valid_to exp = valid_to ).
     LOOP AT VALUE string_table( ( `0` ) ( `91` ) ( `-1` ) ( `99999999999` ) ) INTO DATA(days).
       DATA(answer) = create_user( `{"name":"ZAIB_C","lastName":"T","roles":["ZAIB_GEN_OLD"],"validDays":` && days && `}` ).
       cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR validDays*` ) msg = days ).
@@ -398,9 +399,10 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   ENDMETHOD.
   METHOD assign_not_to_own_user.
     TRY.
-        NEW zcl_aib_user_admin_rules( me )->read_assignment( args_json = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD"}`
-                                                             today     = '20260101'
-                                                             caller    = `ZAIB_OLD` ).
+        NEW zcl_aib_user_admin_rules( me )->read_assignment(
+          input  = VALUE #( user = 'ZAIB_OLD' role = 'ZAIB_GEN_OLD' )
+          today  = '20260101'
+          caller = `ZAIB_OLD` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zcx_aib_tool INTO DATA(error).
         cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `You cannot assign a role to your own user.` ).
@@ -408,18 +410,19 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   ENDMETHOD.
   METHOD assignment_ends_with_user.
     DATA(rules) = NEW zcl_aib_user_admin_rules( me ).
-    DATA(args) = `{"user":"ZAIB_OLD","role":"ZAIB_GEN_OLD","validDays":90}`.
+    DATA(input) = VALUE zcl_aib_user_admin_rules=>ty_assignment_input(
+      user = 'ZAIB_OLD' role = 'ZAIB_GEN_OLD' valid_days = 90 ).
     TRY.
         cl_abap_unit_assert=>assert_equals(
-          act = rules->read_assignment( args_json = args today = '20260101' caller = `X` )-valid_to exp = '20260401' ).
+          act = rules->read_assignment( input = input today = '20260101' caller = `X` )-valid_to exp = '20260401' ).
         user_end = '20260110'.
         cl_abap_unit_assert=>assert_equals(
-          act = rules->read_assignment( args_json = args today = '20260101' caller = `X` )-valid_to exp = '20260110' ).
+          act = rules->read_assignment( input = input today = '20260101' caller = `X` )-valid_to exp = '20260110' ).
       CATCH zcx_aib_tool INTO DATA(error).
         cl_abap_unit_assert=>fail( error->get_text( ) ).
     ENDTRY.
     TRY.
-        rules->read_assignment( args_json = args today = '20260111' caller = `X` ).
+        rules->read_assignment( input = input today = '20260111' caller = `X` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zcx_aib_tool INTO error.
         cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `User ZAIB_OLD is not valid any more.` ).
@@ -454,7 +457,8 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
     APPEND `DDIC` TO users.
     LOOP AT VALUE string_table( ( `{}` ) ( `{"name":""}` ) ( `{"name":"ZAIB_"}` ) ( `{"name":"ZAIB_*"}` )
                                 ( `{"name":"ZAIB_NONE"}` ) ( `{"name":"ZOTHER"}` ) ( `{"name":"DDIC"}` )
-                                ( `{"name":"zaib_old"}` ) ( `{"name":["ZAIB_OLD"]}` ) ) INTO DATA(args).
+                                ( `{"name":"zaib_old"}` ) ( `{"name":"ZAIB_OLD "}` )
+                                ( `{"name":["ZAIB_OLD"]}` ) ) INTO DATA(args).
       DATA(answer) = run( tool = new_tool( zcl_aib_user_admin_tools=>source_of-delete_user ) args = args ).
       cl_abap_unit_assert=>assert_true( act = xsdbool( answer CP `ERROR *` ) msg = args ).
     ENDLOOP.
@@ -467,7 +471,7 @@ CLASS zcl_aib_user_admin_test IMPLEMENTATION.
   ENDMETHOD.
   METHOD keeps_own_user.
     TRY.
-        NEW zcl_aib_user_admin_rules( me )->read_user_to_delete( args_json = `{"name":"ZAIB_OLD"}` caller = `ZAIB_OLD` ).
+        NEW zcl_aib_user_admin_rules( me )->check_user_to_delete( name = `ZAIB_OLD` caller = `ZAIB_OLD` ).
         cl_abap_unit_assert=>fail( ).
       CATCH zcx_aib_tool INTO DATA(error).
         cl_abap_unit_assert=>assert_equals( act = error->get_text( ) exp = `You cannot delete your own user.` ).

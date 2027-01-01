@@ -14,7 +14,7 @@ Tools for creating, assigning and deleting test users and roles from an AI clien
 | `user_admin_delete_user` | deletes one user `ZAIB_*` | `DELETE_USER` | `lcl_delete_user` |
 | `user_admin_delete_role` | deletes one role `ZAIB_GEN_*` that has no users any more | `DELETE_ROLE` | `lcl_delete_role` |
 
-The local classes are in `ZCL_AIB_USER_ADMIN_TOOLS`, which is `CLASS_NAME` of all five. In ADT open it and choose the tab *Local Types*. [A tool with its own code](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/tool-with-own-code.md) explains the structure with a smaller example.
+The local classes are in `ZCL_AIB_USER_ADMIN_TOOLS`, which is `CLASS_NAME` of all five. In ADT open it and choose the tab *Local Types*. It inherits from `ZCL_AIB_TOOLSET`, the local classes from `ZCL_AIB_TOOL`, so each of them has only `DEFINE` (input, output and texts) and `RUN`. [A tool with its own code](https://github.com/abap-ai-bridge/ai-bridge-mcp/blob/main/docs/tool-with-own-code.md) explains the structure with a smaller example.
 
 ## Limits
 
@@ -41,7 +41,7 @@ The SAP functions for roles and users commit on their own. If a role fails half 
 
 ## Installation
 
-1. Install the tool base and the MCP server.
+1. Install the tool base and the MCP server. The tool base needs the classes `ZCL_AIB_TOOLSET` and `ZCL_AIB_TOOL`, so update it before this repository.
 2. Create the package `ZAIB_USER_ADMIN` below `ZAIB` with language version **Standard** and pull this repository with abapGit. `ZCL_AIB_USER_ADMIN_SAP` uses functions that are not released for ABAP Cloud.
 3. Start `ZCL_AIB_USER_ADMIN_SETUP` with F9. It writes the access point `USER_ADMIN` with all tools and touches no user and no role. Start it again after an update that brings new tools.
 
